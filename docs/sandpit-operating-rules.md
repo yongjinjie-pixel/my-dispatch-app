@@ -13,3 +13,11 @@ Confirmed by operator, 2026-12-15.
 Historical source-of-truth correction: use evening published Masuk ML / Masuk GSL records (sandpitEntries where they represent the published plan) for historical sandpit allocation and planned permit counts. Trip-log customer material source is not reliable evidence of actual pit entry. Use trip logs for actual delivery/workload fairness, not to infer pit choice. Do not treat planned entry as verified actual entry or permit purchase.
 
 Current default: for one or two sand deliveries per truck, prefer GSL only and avoid an ML permit, subject to customer requirements. This is a soft cost preference.
+
+
+## Comfortable utilisation and operational reserve (2026-12-15)
+- Do not minimise sandpit truck count or ML permits at the expense of operational resilience.
+- When demand and quarry coverage allow, prefer three sand loads per truck rather than four; retain spare capacity among trucks already entering sandpits for breakdown recovery and late customer orders.
+- Four sand loads represent full utilisation for a suitable short-haul profile, not the normal target. Older trucks should normally receive three sand loads; use a fourth only when necessary and within their verified capability.
+- Treat three loads as a soft preference, not a universal capacity or a hard constraint. Near/far route profiles, saved daily plans, customer requirements and vehicle availability remain authoritative. Do not infer vehicle age from registration number.
+- Permit savings remain secondary to customer coverage, practical workload and operational reserve. Validate this against historical dispatch before release.
