@@ -100,6 +100,9 @@ export function isDispatchable(truck) { return ["available", "active", "schedule
 // truck from tomorrow's planning unless it is marked unavailable again.
 export function dailyTruckStatusForDate(state, truck, date) {
   const saved = (state.dailyTruckStatuses || []).find((entry) => entry.date === date && entry.truckId === truck?.id);
+  // Only explicitly persistent breakdowns carry forward; historical daily records retain their meaning.
+  const repairEvent = (state.dailyTruckStatuses || []).filter(entry=>entry.truckId===truck?.id && entry.date<=date && typeof entry.persistentBreakdown==="boolean").sort((a,b)=>b.date.localeCompare(a.date))[0];
+  if(repairEvent?.persistentBreakdown && saved?.persistentBreakdown!==false) return {status:"Breakdown",statusReason:repairEvent.statusReason||"Awaiting repair clearance",repairTime:"Morning",earlyRepair:false,persistentBreakdown:true};
   if (saved) return { status: saved.status, statusReason: saved.statusReason || "", repairTime: saved.repairTime === "Afternoon" ? "Afternoon" : "Morning", earlyRepair: Boolean(saved.earlyRepair) };
   return { status: "Available", statusReason: "", repairTime: truck?.repairTime === "Afternoon" ? "Afternoon" : "Morning", earlyRepair: false };
 }
