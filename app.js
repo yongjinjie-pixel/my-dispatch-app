@@ -774,6 +774,9 @@ function updateDailyTruckStatus(id, field, value) {
   const current = dailyTruckStatusForDate(state, raw, ui.date);
   const record = { id: current.id || uid("daily-truck-status"), date: ui.date, truckId: id, status: current.status || "Available", statusReason: current.statusReason || "", repairTime: current.repairTime || "Morning", earlyRepair: Boolean(current.earlyRepair), [field]: field === "earlyRepair" ? Boolean(value) : value, updatedAt: new Date().toISOString() };
   const statuses = state.dailyTruckStatuses || []; const found = statuses.find((item) => item.date === ui.date && item.truckId === id);
+  if(typeof found?.persistentBreakdown==="boolean")record.persistentBreakdown=found.persistentBreakdown;
+  if(field==="status" && String(value).toLowerCase()==="breakdown")record.persistentBreakdown=true;
+  if(field==="status" && String(value).toLowerCase()==="available" && current.persistentBreakdown)record.persistentBreakdown=false;
   state = { ...state, dailyTruckStatuses: found ? statuses.map((item) => item.id === found.id ? record : item) : [...statuses, record] };
 }
 function updateTruck(id, field, value) {
