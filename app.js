@@ -3,7 +3,7 @@ import {
   carrySkippedDelivery, dailyTruckStatusForDate, driverById, driverForTruckOnDate, effectiveDailyTruckStatus, defaultCustomerMaterialId, defaultState, ensureState, financialSummary, isDispatchable, loadScore, makeOrderFromMaterial, markDriverAbsent,
   addExtraTripLog, addQuarryTripLog, makeWhatsAppMessage, materialById, materialLabel, maximumTruckTrips, recordActualTrip, removeExtraTripLog, removeQuarryTripLog, renumberAssignments,
   quarryEnquiriesForDate, replaceManualAssignmentOrder, replaceManualAssignmentQuarryRequest, sandpitPermitPlan,
-  sourceById, sourceShort, tallyForDate, tomorrowISO, truckLabel, uid, updateDriverAbsenceRemark, updateExtraTripLog, updateQuarryTripLog,
+  sandpitRotationSuggestions, sourceById, sourceShort, tallyForDate, tomorrowISO, truckLabel, uid, updateDriverAbsenceRemark, updateExtraTripLog, updateQuarryTripLog,
 } from "./scheduler.js?v=20260824-2";
 
 const STORAGE_KEY = "dispatch-pilot-state-v12";
@@ -405,7 +405,7 @@ function setSandpitEntry(truckId, sourceId, enabled) {
 function sandpitEntryTableLegacy() {
   const sources = state.sources.filter((source) => source.type === "Sandpit"); const trucks = dispatchableTrucks().filter((item) => String(item.status).toLowerCase() !== "quarry only");
   if (!sources.length || !trucks.length) return "";
-  return `<section class="panel compact-panel sandpit-entry-panel"><div class="section-head"><div><h2>Sandpit entry for tomorrow</h2><small>Tick every sandpit each working truck will enter. This writes the Lombong lines in your WhatsApp message.</small></div></div><div class="table-scroll sandpit-entry-scroll"><table class="compact-table sandpit-entry-table"><thead><tr><th class="sticky-col">Truck</th>${sources.map((source) => `<th title="${esc(source.name)}">${esc(sourceShort(source.name))}</th>`).join("")}</tr></thead><tbody>${trucks.map((item) => { const selected = sandpitEntrySourceIds(item.id); return `<tr><td class="sticky-col"><b class="truck-name">${esc(truckLabel(item))}</b></td>${sources.map((source) => `<td><label class="entry-toggle"><input type="checkbox" data-sandpit-entry-truck="${esc(item.id)}" data-sandpit-entry-source="${esc(source.id)}" ${selected.has(source.id) ? "checked" : ""}><span>${selected.has(source.id) ? "Enter" : "-"}</span></label></td>`).join("")}</tr>`; }).join("")}</tbody></table></div></section>`;
+  return `${rotationSuggestionPanel()}<section class="panel compact-panel sandpit-entry-panel"><div class="section-head"><div><h2>Sandpit entry for tomorrow</h2><small>Tick every sandpit each working truck will enter. This writes the Lombong lines in your WhatsApp message.</small></div></div><div class="table-scroll sandpit-entry-scroll"><table class="compact-table sandpit-entry-table"><thead><tr><th class="sticky-col">Truck</th>${sources.map((source) => `<th title="${esc(source.name)}">${esc(sourceShort(source.name))}</th>`).join("")}</tr></thead><tbody>${trucks.map((item) => { const selected = sandpitEntrySourceIds(item.id); return `<tr><td class="sticky-col"><b class="truck-name">${esc(truckLabel(item))}</b></td>${sources.map((source) => `<td><label class="entry-toggle"><input type="checkbox" data-sandpit-entry-truck="${esc(item.id)}" data-sandpit-entry-source="${esc(source.id)}" ${selected.has(source.id) ? "checked" : ""}><span>${selected.has(source.id) ? "Enter" : "-"}</span></label></td>`).join("")}</tr>`; }).join("")}</tbody></table></div></section>`;
 }
 function dailyFleetRow(item) {
   const raw = rawTruck(item.id); const dailyStatus = dailyTruckStatusForDate(state, raw, ui.date); const noDriver = String(item.status).toLowerCase() === "no driver"; const pairedDriver = driverForTruck(item.id); const driverFairness = pairedDriver ? `${driverFairnessLoads(pairedDriver.id)} loads / 30 days` : "No named driver";
@@ -556,6 +556,11 @@ function isDailyQuarryOnly(item) { return String(item.status).toLowerCase() === 
 function setDailyQuarryOnly(truckId, enabled) {
   const current = (state.quarryOnlyEntries || []).filter((item) => !(item.date === ui.date && item.truckId === truckId));
   state = { ...state, quarryOnlyEntries: enabled ? [...current, { id: uid("quarry-only"), date: ui.date, truckId, updatedAt: new Date().toISOString() }] : current, sandpitEntries: enabled ? (state.sandpitEntries || []).filter((item) => !(item.date === ui.date && item.truckId === truckId)) : state.sandpitEntries };
+}
+function rotationSuggestionPanel() {
+  const ranked = sandpitRotationSuggestions(state, ui.date);
+  if (!ranked.length) return '<section class="panel compact-panel"><h2>Sandpit priority</h2><small>No eligible trucks. Check daily availability.</small></section>';
+  return `<section class="panel compact-panel"><div class="section-head"><div><h2>Sandpit priority</h2><small>Monthly allocation history before ${esc(shortDispatchDate(ui.date))}. Select trucks from the top, subject to today's routes. This does not change your plan.</small></div></div><div class="table-scroll"><table class="compact-table"><thead><tr><th>Priority</th><th>Truck</th><th>Sandpit days allocated</th><th>Quarry-only days allocated</th><th>Actual sandpit days</th><th>Actual quarry-only days</th><th>Last sandpit allocation</th><th>Unconfirmed days</th></tr></thead><tbody>${ranked.map((h,i)=>`<tr><td>${i+1}</td><td><b>${esc(truckLabel(truck(h.truckId)))}</b></td><td>${h.sandOpportunities}</td><td>${h.quarryOpportunities}</td><td>${h.sandDays}</td><td>${h.quarryDays}</td><td>${h.lastSandDate?esc(shortDispatchDate(h.lastSandDate)):"No record"}</td><td>${h.unconfirmedDays}</td></tr>`).join("")}</tbody></table></div><small>Missing records are unknown. Planned days and actual work are counted separately; repeated trips on one day do not increase day counts.</small></section>`;
 }
 function sandpitEntryTable() {
   const sources = state.sources.filter((source) => source.type === "Sandpit"); const trucks = dispatchableTrucks(); if (!sources.length || !trucks.length) return "";
