@@ -287,7 +287,13 @@ export function renumberAssignments(assignments) {
   return [...grouped.values()].flatMap((items) => items.sort((a, b) => a.tripNumber - b.tripNumber || String(a.createdAt).localeCompare(String(b.createdAt))).map((item, index) => ({ ...item, tripNumber: index + 1 })));
 }
 function jobsForDate(state, date, lockedAssignments, filter = () => true) {
-  const lockedByOrder = new Map(); lockedAssignments.forEach((item) => lockedByOrder.set(item.orderId, (lockedByOrder.get(item.orderId) || 0) + 1));
+  const lockedByOrder = new Map(); lockedAssignments.forEach((item) => {
+    const log=(state.tripLogs||[]).find(l=>l.assignmentId===item.id);
+    const skipped=normalise(log?.status||item.status)==="skipped";
+    const cancelled=/^Customer cancelled(?: — |$)/.test(log?.remark||"");
+    if(skipped&&!cancelled)return;
+    lockedByOrder.set(item.orderId,(lockedByOrder.get(item.orderId)||0)+1);
+  });
   return state.orders.filter((order) => order.date === date && number(order.loads) > 0 && filter(order)).flatMap((order) => Array.from({ length: Math.max(0, number(order.loads) - (lockedByOrder.get(order.id) || 0)) }, (_, index) => ({ ...order, loadIndex: index + 1 })));
 }
 function assignmentFromJob(job, truckId) { return { id: uid("assignment"), date: job.date, truckId, orderId: job.id, customerId: job.customerId, zone: job.zone, kind: job.kind, source: job.source, sourceId: job.sourceId, materialId: job.materialId, product: job.product, productLabel: job.productLabel, notes: job.notes, deliveryWindow: job.deliveryWindow || "", early: Boolean(job.early), status: "Planned", tripNumber: 0, createdAt: new Date().toISOString() }; }
