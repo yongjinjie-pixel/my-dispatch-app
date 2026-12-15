@@ -735,7 +735,7 @@ export function recommendSandpitSources(state,date,assignments=state.assignments
  }
  const trucks=[];
  for(const [truckId,jobs] of groups){
-  const n=jobs.length, preferGsl=registered.has(truckId)&&n<=3, chosen=jobs.map(({a,choices})=>choices.find(m=>m.sourceId===(preferGsl?"src-gsl":"src-ml"))||choices[0]);
+  const n=jobs.length, preferGsl=registered.has(truckId)&&n<=2, chosen=jobs.map(({a,choices})=>choices.find(m=>m.sourceId===(preferGsl?"src-gsl":"src-ml"))||choices[0]);
   if(!preferGsl&&!chosen.some(m=>m.sourceId==="src-gsl")){
    const i=jobs.findIndex(j=>j.choices.some(m=>m.sourceId==="src-gsl"));if(i>=0)chosen[i]=jobs[i].choices.find(m=>m.sourceId==="src-gsl");
   }
