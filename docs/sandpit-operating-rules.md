@@ -39,3 +39,8 @@ Current default: for one or two sand deliveries per truck, prefer GSL only and a
 
 ### GSL permit compliance clarification (supersedes earlier shared-permit assumptions)
 The operator reports PTG enforcement risk when a vehicle other than the registered vehicle uses the GSL period permit. Prefer the registered vehicle (currently JSN4460) for GSL-only residual work. Do not automatically treat another truck as authorised by that permit or recommend unverified permit sharing. Verify lawful vehicle-specific coverage before recommending GSL entry for other trucks; otherwise flag for review and consider compliant alternatives. Read the current permit registration rather than hard-coding 4460. Compliance precedes permit savings. Earlier references to shared access describe operational practice, not verified legal authorisation.
+
+### Current fleet and permit practice (operator clarification)
+- Current operating older-truck cohort: JSN4460 and 6307; the operator alternates GSL period permit registration between them every two weeks. Read live registration and availability, not a fixed plate or automatic renewal assumption.
+- Prefer the registered older truck for GSL-only residual sand work. The operator reports that other trucks with a same-day ML permit have adequate coverage for ML + GSL under current practice. This coverage is operator-reported, not independently verified legal authorisation; confirm applicable permit terms before treating it as compliant. Do not recommend unverified GSL-only access for other trucks.
+- Keep breakdown exclusions and customer material requirements authoritative.
