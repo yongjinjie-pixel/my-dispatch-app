@@ -49,3 +49,7 @@ The operator reports PTG enforcement risk when a vehicle other than the register
 - Equal sandpit-day counts are not the objective. Compare comparable feasible work opportunities and distinguish permit-driven residual assignments from ordinary rotation.
 - Prefer the registered older truck for feasible two-load GSL-only residual work rather than underutilising a newer truck. Extra sandpit days arising from this role are legitimate; do not automatically penalise the truck or force inefficient compensating assignments.
 - Keep raw Masuk history intact; report ordinary rotation and permit-driven exceptions separately when supported by recorded evidence. Never retrospectively invent reasons for historical assignments. Use actual delivery logs for workload fairness. Historical permit registration must be date-specific.
+
+### Customer unloading compatibility — Yong Seng
+- Yong Seng requires a front tipping body that discharges to the left. Current newer trucks discharge left; older trucks JSN4460 and 6307 discharge right and cannot unload at Yong Seng.
+- Treat unloading compatibility as a hard dispatch constraint, before fairness, permit optimisation or utilisation. Store vehicle discharge direction and customer/site required direction as reusable master-data attributes rather than relying solely on truck age or plate numbers. Unknown compatibility requires review. Manual planning and automatic recommendations must both respect this physical restriction.
