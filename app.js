@@ -528,11 +528,30 @@ function tripLogPlanningReminder() {
   if (!exceptions.length) return "";
   return `<section class="alert trip-log-reminder"><b>Planning follow-up</b><small>These actual trips changed your customer order tally. Update tomorrow’s dispatch if a delivery still needs replacement.</small><div>${exceptions.map(({ assignment, log }) => { const planned = customer(assignment.customerId)?.name || "Unknown customer"; const actual = customer(log.actualCustomerId)?.name || "no delivery"; const note = log.remark || (log.status === "Changed" ? `Actual: ${actual}` : "No remark"); return `<p><b>${esc(truckLabel(truck(assignment.truckId)))} · ${esc(log.status)}</b> — planned ${esc(planned)}. ${esc(note)}</p>`; }).join("")}</div></section>`;
 }
+function recoveryTruckSuggestions(assignment){
+  const material=state.materials.find(m=>m.id===assignment.materialId);
+  const source=sourceById(state,material?.sourceId||assignment.sourceId);
+  const zone=String(assignment.zone||"").toLowerCase();
+  if(!source||!["near","far","stone"].includes(zone))return [];
+  return dispatchableTrucks().filter(t=>t.id!==assignment.truckId).map(t=>{
+    if(!dailyPlanFits(t,dailyFleetPlan(t)))return null;
+    if(source.type==="Sandpit"&&(isDailyQuarryOnly(t)||!sandpitEntrySourceIds(t.id).has(source.id)))return null;
+    const used={near:0,far:0,stone:0};let total=0;
+    for(const a of activeAssignments().filter(a=>a.truckId===t.id)){
+      const log=actualLogFor(a);if((log?.status||a.status)==="Skipped")continue;
+      total++;const z=String(a.zone||"").toLowerCase();if(z in used)used[z]++;
+    }
+    for(const x of (state.extraTripLogs||[]).filter(x=>x.date===ui.date&&x.truckId===t.id))total+=number(x.loads)||1;
+    for(const x of (state.quarryTripLogs||[]).filter(x=>x.date===ui.date&&x.truckId===t.id))total+=number(x.loads)||1;
+    const plan=dailyFleetPlan(t);const spare=Math.min(number(plan[zone])-used[zone],planTotal(plan)-total);
+    return spare>0?{truckId:t.id,spare,total}:null;
+  }).filter(Boolean).sort((a,b)=>b.spare-a.spare||a.total-b.total);
+}
 function tripLogPlanningReminderV15() {
   const exceptions = activeAssignments().map((assignment) => ({ assignment, log: actualLogFor(assignment) })).filter(({ assignment, log }) => ["changed", "skipped"].includes(String(log?.status || assignment.status || "").toLowerCase()) && log);
   if (!exceptions.length) return "";
   const targetDate = nextDispatchDate();
-  return `<section class="alert trip-log-reminder"><b>Planning follow-up</b><small>Changed or skipped trips affect this date's tally. A skipped customer delivery can be added as one extra order for ${esc(displayDate(targetDate))}.</small><div>${exceptions.map(({ assignment, log }) => { const planned = customer(assignment.customerId)?.name || "Unknown customer"; const actual = customer(log.actualCustomerId)?.name || "no delivery"; const isSkipped = String(log.status || assignment.status).toLowerCase() === "skipped"; const note = log.remark || (String(log.status).toLowerCase() === "changed" ? `Actual: ${actual}` : "No reason entered"); const carried = isSkipped && !assignment.quarryRequestId ? carriesFromAssignment(assignment.id) : null; const action = isSkipped && !assignment.quarryRequestId && !/^Customer cancelled(?: — |$)/.test(log.remark||"") ? (carried ? `<small class="carry-state">Already added to ${esc(displayDate(carried.date))}</small>` : `<button class="tiny-carry" data-action="carry-skipped-trip" data-assignment="${esc(assignment.id)}">Carry 1 load to ${esc(displayDate(targetDate))}</button>`) : ""; return `<p><b>${esc(truckLabel(truck(assignment.truckId)))} · ${esc(log.status)}</b> — planned ${esc(planned)}. ${esc(note)}${action}</p>`; }).join("")}</div></section>`;
+  return `<section class="alert trip-log-reminder"><b>Planning follow-up</b><small>Changed or skipped trips affect this date's tally. A skipped customer delivery can be added as one extra order for ${esc(displayDate(targetDate))}.</small><div>${exceptions.map(({ assignment, log }) => { const planned = customer(assignment.customerId)?.name || "Unknown customer"; const actual = customer(log.actualCustomerId)?.name || "no delivery"; const isSkipped = String(log.status || assignment.status).toLowerCase() === "skipped"; const note = log.remark || (String(log.status).toLowerCase() === "changed" ? `Actual: ${actual}` : "No reason entered"); const carried = isSkipped && !assignment.quarryRequestId ? carriesFromAssignment(assignment.id) : null; const action = isSkipped && !assignment.quarryRequestId && !/^Customer cancelled(?: — |$)/.test(log.remark||"") ? (carried ? `<small class="carry-state">Already added to ${esc(displayDate(carried.date))}</small>` : `<button class="tiny-carry" data-action="carry-skipped-trip" data-assignment="${esc(assignment.id)}">Carry 1 load to ${esc(displayDate(targetDate))}</button>`) : ""; return `<p><b>${esc(truckLabel(truck(assignment.truckId)))} · ${esc(log.status)}</b> — planned ${esc(planned)}. ${esc(note)}${action}${isSkipped&&!carried&&!assignment.quarryRequestId&&!/^Customer cancelled(?: — |$)/.test(log.remark||"")?`<small>Potential same-day cover (confirm with driver): ${esc(recoveryTruckSuggestions(assignment).map(x=>truckLabel(truck(x.truckId))+" ("+x.spare+" spare)").join(" / ")||"No verified spare capacity")}</small>`:""}</p>`; }).join("")}</div></section>`;
 }
 function offsetDate(date, days) { const value = new Date(`${date}T12:00:00`); value.setDate(value.getDate() + days); return value.toISOString().slice(0, 10); }
 function weeklyTruckStats(endDate = ui.date) {
