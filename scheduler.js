@@ -387,7 +387,9 @@ export function activePeriodPermits(state, date) {
 }
 function jobForPermitSource(state, job, sourceId) {
   const target = state.customers.find((customer) => customer.id === job.customerId);
-  const materialId = customerAllowedMaterialIds(state, target).find((id) => materialById(state, id)?.sourceId === sourceId && normalise(materialById(state, id)?.kind) === "sand");
+  const requested = materialById(state,job.materialId);
+  if(!requested || (job.materialOverride && requested.sourceId!==sourceId)) return null;
+  const materialId = customerAllowedMaterialIds(state, target).find(id=>{const m=materialById(state,id);return m?.sourceId===sourceId && normalise(m.kind)==="sand" && normalise(m.name)===normalise(requested.name);});
   return materialId ? makeOrderFromMaterial({ ...job, materialId, materialOverride: true }, state) : null;
 }
 function pickPeriodPermitJobs(state, date, lockedAssignments, sourceJobs) {
