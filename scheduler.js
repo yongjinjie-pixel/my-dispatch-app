@@ -681,12 +681,16 @@ export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
 // Preview only: source recommendations never rewrite saved orders or assignments.
 export function recommendSandpitSources(state,date,assignments=state.assignments){
  const groups=new Map(), warnings=[];
+ const manual=new Map();for(const e of state.sandpitEntries||[]){if(e.date!==date)continue;if(!manual.has(e.truckId))manual.set(e.truckId,new Set());manual.get(e.truckId).add(e.sourceId);}
+ const existingIds=new Set((state.assignments||[]).map(a=>a.id));
  for(const a of assignments.filter(a=>a.date===date&&normalise(a.status)!=="skipped")){
   const m=materialById(state,a.materialId);if(!m||!["src-ml","src-gsl"].includes(m.sourceId))continue;
   const order=state.orders.find(o=>o.id===a.orderId), customer=state.customers.find(c=>c.id===a.customerId);
-  const locked=!order||order.materialOverride||a.status!=="Planned"||(state.tripLogs||[]).some(l=>l.assignmentId===a.id);
+  const locked=existingIds.has(a.id)||!order||order.materialOverride||a.status!=="Planned"||(state.tripLogs||[]).some(l=>l.assignmentId===a.id);
   const allowed=locked?[m]:customerAllowedMaterialIds(state,customer).map(id=>materialById(state,id)).filter(x=>x&&normalise(x.name)===normalise(m.name)&&normalise(x.kind)===normalise(m.kind)&&["src-ml","src-gsl"].includes(x.sourceId));
-  const choices=allowed.length?allowed:[m];if(!allowed.length)warnings.push({truckId:a.truckId,assignmentId:a.id,reason:"Review customer material rule"});
+  const saved=manual.get(a.truckId);const compatible=saved?allowed.filter(x=>saved.has(x.sourceId)):allowed;
+  if(saved&&!compatible.length)warnings.push({truckId:a.truckId,assignmentId:a.id,reason:"Saved sandpit entry conflicts with delivery source; review before publishing"});
+  const choices=compatible.length?compatible:allowed.length?allowed:[m];if(!allowed.length)warnings.push({truckId:a.truckId,assignmentId:a.id,reason:"Review customer material rule"});
   if(!groups.has(a.truckId))groups.set(a.truckId,[]);
   groups.get(a.truckId).push({a,choices});
  }
@@ -698,7 +702,7 @@ export function recommendSandpitSources(state,date,assignments=state.assignments
   }
   const gsl=chosen.filter(m=>m.sourceId==="src-gsl").length,ml=chosen.length-gsl;
   if(!gsl)warnings.push({truckId,reason:"GSL not compatible with today's orders"});
-  trucks.push({truckId,gsl,ml,mlPermit:ml>0?1:0,entries:[...(ml?["src-ml"]:[]),...(gsl?["src-gsl"]:[])],recommendations:jobs.map((j,i)=>({assignmentId:j.a.id,materialId:chosen[i].id,sourceId:chosen[i].sourceId}))});
+  trucks.push({truckId,gsl,ml,mlPermit:ml>0||manual.get(truckId)?.has("src-ml")?1:0,entries:[...(ml?["src-ml"]:[]),...(gsl?["src-gsl"]:[])],recommendations:jobs.map((j,i)=>({assignmentId:j.a.id,materialId:chosen[i].id,sourceId:chosen[i].sourceId}))});
  }
  return {trucks,mlDailyPermits:trucks.reduce((n,t)=>n+t.mlPermit,0),warnings};
 }
