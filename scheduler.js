@@ -674,7 +674,7 @@ export function loadScore(state, truckId, date) { const historical = previousCou
 /** Daily rotation evidence: plans and actual work are deliberately separate.
  * Missing history is unknown, not a quarry day or a day off. */
 export function rotationHistory(state, truckId, date) {
-  const start=date.slice(0,7)+"-01", days=new Map();
+  const from=new Date(date+"T00:00:00Z");from.setUTCDate(from.getUTCDate()-30);const start=from.toISOString().slice(0,10), days=new Map();
   const day=d=>{if(!d||d<start||d>=date)return null;if(!days.has(d))days.set(d,{sandPlan:false,quarryPlan:false,ml:false,gsl:false,worked:false});return days.get(d);};
   for(const entry of state.sandpitEntries||[])if(entry.truckId===truckId){const d=day(entry.date);if(d){d.sandPlan=true;d.ml ||= entry.sourceId==="src-ml";d.gsl ||= entry.sourceId==="src-gsl";}}
   for(const entry of [...(state.quarryOnlyEntries||[]),...(state.dailyTruckStatuses||[]).filter(e=>normalise(e.status)==="quarry only")])if(entry.truckId===truckId){const d=day(entry.date);if(d)d.quarryPlan=true;}
