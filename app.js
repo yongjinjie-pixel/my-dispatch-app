@@ -557,7 +557,7 @@ function setDailyQuarryOnly(truckId, enabled) {
   const current = (state.quarryOnlyEntries || []).filter((item) => !(item.date === ui.date && item.truckId === truckId));
   state = { ...state, quarryOnlyEntries: enabled ? [...current, { id: uid("quarry-only"), date: ui.date, truckId, updatedAt: new Date().toISOString() }] : current, sandpitEntries: enabled ? (state.sandpitEntries || []).filter((item) => !(item.date === ui.date && item.truckId === truckId)) : state.sandpitEntries };
 }
-function rotationSuggestionPanel() {
+function rotationSuggestionPlan() {
   const ranked = sandpitRotationSuggestions(state, ui.date);
   const working = dispatchableTrucks();
   const fixedQuarry = working.filter(t=>isDailyQuarryOnly(t));
@@ -588,8 +588,16 @@ function rotationSuggestionPanel() {
   const selectedIds = new Set(selected.map(h=>h.truckId));
   const quarry = [...new Set([...fixedQuarry.map(t=>t.id),...ranked.filter(h=>!selectedIds.has(h.truckId)).map(h=>h.truckId)])];
   const review = working.filter(t=>!selected.some(h=>h.truckId===t.id)&&!quarry.includes(t.id));
+  return {ranked,selected,quarry,review,count,pairingEnabled,pairingNote};
+}
+function rotationSuggestionPanel() {
+  const {ranked,selected,quarry,review,count,pairingEnabled,pairingNote}=rotationSuggestionPlan();
+  const sources=state.sources.filter(x=>x.type==="Sandpit");
+  const sourceId=ui.rotationSources?.[ui.date]||"";
+  const occupied=activeAssignments().length || (state.sandpitEntries||[]).some(e=>e.date===ui.date) || (state.quarryOnlyEntries||[]).some(e=>e.date===ui.date);
+  const applyControl=`<label>Sandpit source <select data-rotation-source><option value="">Choose source</option>${sources.map(x=>`<option value="${esc(x.id)}" ${x.id===sourceId?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label><button type="button" class="secondary" data-action="apply-rotation" ${occupied||review.length||isPlanLocked()||(selected.length&&!sourceId)?"disabled":""}>Confirm rotation</button><small>${occupied?"Existing plan or entries detected. Edit manually to protect saved work.":review.length?"Resolve manual-review trucks before confirming.":"Creates entry selections only, not delivery assignments. Confirm source and route suitability first."}</small>`;
   const names = ids=>ids.map(id=>esc(truckLabel(truck(id)))).join(" / ")||"None";
-  const preview = `<div class="mini-summary"><label>Sandpit trucks needed <select data-rotation-count>${Array.from({length:ranked.length+1},(_,i)=>`<option value="${i}" ${i===count?"selected":""}>${i}</option>`).join("")}</select></label><label><input type="checkbox" data-rotation-pairing ${pairingEnabled?"checked":""}> Prefer 7914 / 1867 together</label></div>${pairingNote?`<small>${esc(pairingNote)}</small>`:""}<p><b>Suggested Sandpit (${selected.length}):</b> ${names(selected.map(h=>h.truckId))}</p><p><b>Suggested Quarry Only (${quarry.length}):</b> ${names(quarry)}</p>${review.length?`<p><b>Needs manual review:</b> ${names(review.map(t=>t.id))}</p>`:""}<small>Preview only. Confirm route capacity, source restrictions and existing entries before assigning.</small>`;
+  const preview = `<div class="mini-summary"><label>Sandpit trucks needed <select data-rotation-count>${Array.from({length:ranked.length+1},(_,i)=>`<option value="${i}" ${i===count?"selected":""}>${i}</option>`).join("")}</select></label><label><input type="checkbox" data-rotation-pairing ${pairingEnabled?"checked":""}> Prefer 7914 / 1867 together</label></div>${pairingNote?`<small>${esc(pairingNote)}</small>`:""}<p><b>Suggested Sandpit (${selected.length}):</b> ${names(selected.map(h=>h.truckId))}</p><p><b>Suggested Quarry Only (${quarry.length}):</b> ${names(quarry)}</p>${review.length?`<p><b>Needs manual review:</b> ${names(review.map(t=>t.id))}</p>`:""}<small>Preview only. Confirm route capacity, source restrictions and existing entries before assigning.</small>${applyControl}`;
 
   if (!ranked.length) return '<section class="panel compact-panel"><h2>Sandpit priority</h2><small>No eligible trucks. Check daily availability.</small></section>';
   return `<section class="panel compact-panel"><div class="section-head"><div><h2>Sandpit priority</h2><small>Monthly allocation history before ${esc(shortDispatchDate(ui.date))}. Select trucks from the top, subject to today's routes. This does not change your plan.</small></div></div>${preview}<div class="table-scroll"><table class="compact-table"><thead><tr><th>Priority</th><th>Truck</th><th>Sandpit days allocated</th><th>Quarry-only days allocated</th><th>Actual sandpit days</th><th>Actual quarry-only days</th><th>Last sandpit allocation</th><th>Unconfirmed days</th></tr></thead><tbody>${ranked.map((h,i)=>`<tr><td>${i+1}</td><td><b>${esc(truckLabel(truck(h.truckId)))}</b></td><td>${h.sandOpportunities}</td><td>${h.quarryOpportunities}</td><td>${h.sandDays}</td><td>${h.quarryDays}</td><td>${h.lastSandDate?esc(shortDispatchDate(h.lastSandDate)):"No record"}</td><td>${h.unconfirmedDays}</td></tr>`).join("")}</tbody></table></div><small>Missing records are unknown. Planned days and actual work are counted separately; repeated trips on one day do not increase day counts.</small></section>`;
@@ -791,6 +799,16 @@ async function restoreBackup(file) { if (!file) return; try { const parsed = JSO
 root.addEventListener("click", async (event) => {
   const button = event.target.closest("button"); if (!button) return; if (button.dataset.tab) { ui.tab = button.dataset.tab; render(); return; } const action = button.dataset.action;
   if (isPlanLocked() && ((action === "delete-quarry-request") || (action === "delete-order") || (action === "assign-order-load") || (action === "remove-trip") || (action === "add-manual-trip") || (action === "step-value" && ["order", "quarryrequest"].includes(button.dataset.entity)))) return rejectLockedPlanEdit();
+  if(action==="apply-rotation"){
+    if(isPlanLocked())return rejectLockedPlanEdit();
+    const {selected,quarry,review}=rotationSuggestionPlan();
+    const sourceId=ui.rotationSources?.[ui.date]||"";
+    if(review.length||activeAssignments().length||(state.sandpitEntries||[]).some(e=>e.date===ui.date)||(state.quarryOnlyEntries||[]).some(e=>e.date===ui.date)||(selected.length&&sourceById(state,sourceId)?.type!=="Sandpit")){showToast("Rotation not applied: check existing plan, source and review trucks","danger");return;}
+    if(!window.confirm("Confirm sandpit and quarry entry selections? No delivery orders will be assigned."))return;
+    selected.forEach(h=>setSandpitEntry(h.truckId,sourceId,true));
+    quarry.forEach(id=>setDailyQuarryOnly(id,true));
+    persistAndRender("Rotation entries saved");return;
+  }
   if (action === "go-settings") { ui.tab = "settings"; render(); return; }
   if (action === "run-dispatch") { ui.tab = "dispatch"; render(); return; }
   if (action === "lock-plan") { lockPlan(); persistAndRender("Plan marked sent and locked"); return; }
@@ -830,6 +848,7 @@ root.addEventListener("click", async (event) => {
 root.addEventListener("change", (event) => {
   const element = event.target;
   if (element.id === "dispatch-date") { ui.date = element.value; const copied = prepareDate(ui.date); renderKeepingView(); if (copied) flashSave("Previous order copied"); return; }
+  if (element.dataset.rotationSource !== undefined) { ui.rotationSources={...ui.rotationSources,[ui.date]:element.value}; renderKeepingView(); return; }
   if (element.dataset.rotationPairing !== undefined) { ui.rotationPairing = element.checked; renderKeepingView(); return; }
   if (element.dataset.rotationCount !== undefined) { ui.rotationCounts = {...ui.rotationCounts, [ui.date]: Number(element.value)}; renderKeepingView(); return; }
   if (element.id === "backup-file") { restoreBackup(element.files?.[0]); return; }
