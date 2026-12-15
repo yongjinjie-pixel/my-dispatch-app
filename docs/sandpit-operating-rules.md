@@ -53,3 +53,7 @@ The operator reports PTG enforcement risk when a vehicle other than the register
 ### Customer unloading compatibility — Yong Seng
 - Yong Seng requires a front tipping body that discharges to the left. Current newer trucks discharge left; older trucks JSN4460 and 6307 discharge right and cannot unload at Yong Seng.
 - Treat unloading compatibility as a hard dispatch constraint, before fairness, permit optimisation or utilisation. Store vehicle discharge direction and customer/site required direction as reusable master-data attributes rather than relying solely on truck age or plate numbers. Unknown compatibility requires review. Manual planning and automatic recommendations must both respect this physical restriction.
+
+### GSL road burden and normal rotation (latest clarification)
+- Registered older truck: prefer GSL-only for one or two sand loads; for three sand loads prefer normal ML + GSL, subject to customer requirements and verified permit coverage. Avoid repeatedly assigning the harder GSL route solely because a period permit exists.
+- Three-load ML days count with the same ordinary sandpit rotation weight as other trucks, regardless of GSL registration. Permit-driven one/two-load GSL-only exceptions must remain distinguishable; do not invent historical reasons or assume a numerical discount not yet agreed.
