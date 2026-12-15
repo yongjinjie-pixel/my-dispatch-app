@@ -667,3 +667,28 @@ export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
     return {truckId:t.id,...h,ratio:total?h.sandDays/total:null};
   }).sort((a,b)=>(a.ratio??0.5)-(b.ratio??0.5)||a.lastSandDate.localeCompare(b.lastSandDate)||tie(a.truckId)-tie(b.truckId));
 }
+
+// Preview only: source recommendations never rewrite saved orders or assignments.
+export function recommendSandpitSources(state,date,assignments=state.assignments){
+ const groups=new Map(), warnings=[];
+ for(const a of assignments.filter(a=>a.date===date&&normalise(a.status)!=="skipped")){
+  const m=materialById(state,a.materialId);if(!m||!["src-ml","src-gsl"].includes(m.sourceId))continue;
+  const order=state.orders.find(o=>o.id===a.orderId), customer=state.customers.find(c=>c.id===a.customerId);
+  const locked=!order||order.materialOverride||a.status!=="Planned"||(state.tripLogs||[]).some(l=>l.assignmentId===a.id);
+  const allowed=locked?[m]:customerAllowedMaterialIds(state,customer).map(id=>materialById(state,id)).filter(x=>x&&normalise(x.name)===normalise(m.name)&&normalise(x.kind)===normalise(m.kind)&&["src-ml","src-gsl"].includes(x.sourceId));
+  const choices=allowed.length?allowed:[m];if(!allowed.length)warnings.push({truckId:a.truckId,assignmentId:a.id,reason:"Review customer material rule"});
+  if(!groups.has(a.truckId))groups.set(a.truckId,[]);
+  groups.get(a.truckId).push({a,choices});
+ }
+ const trucks=[];
+ for(const [truckId,jobs] of groups){
+  const n=jobs.length, preferGsl=n<=2, chosen=jobs.map(({a,choices})=>choices.find(m=>m.sourceId===(preferGsl?"src-gsl":"src-ml"))||choices[0]);
+  if(!preferGsl&&!chosen.some(m=>m.sourceId==="src-gsl")){
+   const i=jobs.findIndex(j=>j.choices.some(m=>m.sourceId==="src-gsl"));if(i>=0)chosen[i]=jobs[i].choices.find(m=>m.sourceId==="src-gsl");
+  }
+  const gsl=chosen.filter(m=>m.sourceId==="src-gsl").length,ml=chosen.length-gsl;
+  if(!gsl)warnings.push({truckId,reason:"GSL not compatible with today's orders"});
+  trucks.push({truckId,gsl,ml,mlPermit:ml>0?1:0,entries:[...(ml?["src-ml"]:[]),...(gsl?["src-gsl"]:[])],recommendations:jobs.map((j,i)=>({assignmentId:j.a.id,materialId:chosen[i].id,sourceId:chosen[i].sourceId}))});
+ }
+ return {trucks,mlDailyPermits:trucks.reduce((n,t)=>n+t.mlPermit,0),warnings};
+}
