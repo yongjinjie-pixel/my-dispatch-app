@@ -563,11 +563,33 @@ function rotationSuggestionPanel() {
   const fixedQuarry = working.filter(t=>isDailyQuarryOnly(t));
   const requested = ui.rotationCounts?.[ui.date] ?? Math.min(ranked.length, sandpitPermitPlan(state,ui.date).groupCount);
   const count = Math.max(0,Math.min(ranked.length,Math.floor(Number(requested)||0)));
-  const selected = ranked.slice(0,count);
-  const quarry = [...fixedQuarry.map(t=>t.id),...ranked.slice(count).map(h=>h.truckId)];
+  let selected = ranked.slice(0,count);
+  const pairingEnabled = ui.rotationPairing !== false;
+  const pair = ["7914","1867"].map(suffix=>ranked.find(h=>truckLabel(truck(h.truckId)).replace(/\s/g,"").endsWith(suffix)));
+  let pairingNote = "";
+  if(pairingEnabled && pair.every(Boolean) && count>0 && count<ranked.length){
+    const ids = new Set(pair.map(h=>h.truckId));
+    const inside = selected.filter(h=>ids.has(h.truckId));
+    if(inside.length===1){
+      const missing=pair.find(h=>!selected.includes(h));
+      const outsideIndex=ranked.indexOf(missing);
+      const replaceIndex=selected.findLastIndex(h=>!ids.has(h.truckId));
+      const alternative=ranked.slice(count).find(h=>!ids.has(h.truckId));
+      // Only swap across the immediate fairness boundary; never override a large priority gap.
+      if(replaceIndex>=0 && outsideIndex===count && replaceIndex===count-1){
+        selected=selected.map((h,i)=>i===replaceIndex?missing:h);
+        pairingNote="7914 / 1867 kept together in Sandpit.";
+      }else if(alternative && ranked.indexOf(inside[0])===count-1 && ranked.indexOf(alternative)<=count+1){
+        selected=selected.map(h=>h===inside[0]?alternative:h);
+        pairingNote="7914 / 1867 kept together in Quarry Only.";
+      }else pairingNote="Pair split to preserve rotation priority.";
+    }else pairingNote="7914 / 1867 kept together.";
+  }
+  const selectedIds = new Set(selected.map(h=>h.truckId));
+  const quarry = [...new Set([...fixedQuarry.map(t=>t.id),...ranked.filter(h=>!selectedIds.has(h.truckId)).map(h=>h.truckId)])];
   const review = working.filter(t=>!selected.some(h=>h.truckId===t.id)&&!quarry.includes(t.id));
   const names = ids=>ids.map(id=>esc(truckLabel(truck(id)))).join(" / ")||"None";
-  const preview = `<div class="mini-summary"><label>Sandpit trucks needed <select data-rotation-count>${Array.from({length:ranked.length+1},(_,i)=>`<option value="${i}" ${i===count?"selected":""}>${i}</option>`).join("")}</select></label></div><p><b>Suggested Sandpit (${selected.length}):</b> ${names(selected.map(h=>h.truckId))}</p><p><b>Suggested Quarry Only (${quarry.length}):</b> ${names(quarry)}</p>${review.length?`<p><b>Needs manual review:</b> ${names(review.map(t=>t.id))}</p>`:""}<small>Preview only. Confirm route capacity, source restrictions and existing entries before assigning.</small>`;
+  const preview = `<div class="mini-summary"><label>Sandpit trucks needed <select data-rotation-count>${Array.from({length:ranked.length+1},(_,i)=>`<option value="${i}" ${i===count?"selected":""}>${i}</option>`).join("")}</select></label><label><input type="checkbox" data-rotation-pairing ${pairingEnabled?"checked":""}> Prefer 7914 / 1867 together</label></div>${pairingNote?`<small>${esc(pairingNote)}</small>`:""}<p><b>Suggested Sandpit (${selected.length}):</b> ${names(selected.map(h=>h.truckId))}</p><p><b>Suggested Quarry Only (${quarry.length}):</b> ${names(quarry)}</p>${review.length?`<p><b>Needs manual review:</b> ${names(review.map(t=>t.id))}</p>`:""}<small>Preview only. Confirm route capacity, source restrictions and existing entries before assigning.</small>`;
 
   if (!ranked.length) return '<section class="panel compact-panel"><h2>Sandpit priority</h2><small>No eligible trucks. Check daily availability.</small></section>';
   return `<section class="panel compact-panel"><div class="section-head"><div><h2>Sandpit priority</h2><small>Monthly allocation history before ${esc(shortDispatchDate(ui.date))}. Select trucks from the top, subject to today's routes. This does not change your plan.</small></div></div>${preview}<div class="table-scroll"><table class="compact-table"><thead><tr><th>Priority</th><th>Truck</th><th>Sandpit days allocated</th><th>Quarry-only days allocated</th><th>Actual sandpit days</th><th>Actual quarry-only days</th><th>Last sandpit allocation</th><th>Unconfirmed days</th></tr></thead><tbody>${ranked.map((h,i)=>`<tr><td>${i+1}</td><td><b>${esc(truckLabel(truck(h.truckId)))}</b></td><td>${h.sandOpportunities}</td><td>${h.quarryOpportunities}</td><td>${h.sandDays}</td><td>${h.quarryDays}</td><td>${h.lastSandDate?esc(shortDispatchDate(h.lastSandDate)):"No record"}</td><td>${h.unconfirmedDays}</td></tr>`).join("")}</tbody></table></div><small>Missing records are unknown. Planned days and actual work are counted separately; repeated trips on one day do not increase day counts.</small></section>`;
@@ -808,6 +830,7 @@ root.addEventListener("click", async (event) => {
 root.addEventListener("change", (event) => {
   const element = event.target;
   if (element.id === "dispatch-date") { ui.date = element.value; const copied = prepareDate(ui.date); renderKeepingView(); if (copied) flashSave("Previous order copied"); return; }
+  if (element.dataset.rotationPairing !== undefined) { ui.rotationPairing = element.checked; renderKeepingView(); return; }
   if (element.dataset.rotationCount !== undefined) { ui.rotationCounts = {...ui.rotationCounts, [ui.date]: Number(element.value)}; renderKeepingView(); return; }
   if (element.id === "backup-file") { restoreBackup(element.files?.[0]); return; }
   if (lockedPlanControl(element)) return rejectLockedPlanEdit();
