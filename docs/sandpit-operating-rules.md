@@ -31,3 +31,8 @@ Current default: for one or two sand deliveries per truck, prefer GSL only and a
 - New trucks can handle 3 Near sand + 1 Far sand. Older trucks cannot handle that combination; budget one fewer trip than the equivalent new-truck profile.
 - If the stone delivery destination is close to the sandpit, a suitable new truck can handle 4 Near sand + 1 Stone. This is NOT 4 Near + 1 Far. Older trucks should budget one fewer trip, e.g. 3 Near sand + 1 Stone under equivalent conditions.
 - The mixed stone profile requires verified route compatibility, not merely a Stone order. Preserve existing explicit vehicle and daily capacity restrictions. These are capability ceilings, not routine utilisation targets.
+
+### Three-load grouping and stone route compatibility
+- Prefer groups of three sand deliveries when demand and feasible route profiles allow. For residual demand, consider a two-load older truck, especially the truck registered on the current GSL period permit; prefer GSL-only when customer rules allow. The GSL permit remains shared, not a truck eligibility restriction.
+- Never inflate customer demand to reach a multiple of three. Compare feasible remainder arrangements with quarry coverage and spare capacity; four loads are acceptable when necessary.
+- During stone order entry, offer a compact 'Near sandpit?' field. Remember the customer/delivery-site preference for future orders, allow an order-specific override, and treat unknown as not verified for the special mixed route profile. Do not ask repeatedly when a saved answer exists.
