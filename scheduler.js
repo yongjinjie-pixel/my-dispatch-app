@@ -403,7 +403,7 @@ function pickPeriodPermitJobs(state, date, lockedAssignments, sourceJobs) {
   const remaining = [...sourceJobs]; const selectedKeys = new Set(); const assignments = []; const created = [...lockedAssignments]; const perTruck = new Map();
   while (assignments.length < targetLoads) {
     let assigned = false;
-    const orderedPermits = permits.slice().sort((left, right) => (perTruck.get(left.truckId) || 0) - (perTruck.get(right.truckId) || 0) || left.truckId.localeCompare(right.truckId));
+    const orderedPermits = permits.slice().sort((left, right) => (perTruck.get(left.truckId) || 0) - (perTruck.get(right.truckId) || 0) || rotationTieRank(state.trucks,date,left.truckId)-rotationTieRank(state.trucks,date,right.truckId));
     for (const permit of orderedPermits) {
       if (assignments.length >= targetLoads) break;
       const truck = state.trucks.find((item) => item.id === permit.truckId); const counts = dayCounts(created, permit.truckId);
@@ -454,7 +454,7 @@ function buildSandpitPermitAssignments(state, date, lockedAssignments, suppliedJ
   for (const pattern of plan.groups) {
     const candidates = eligible.filter((truck) => !groups.some((group) => group.truck.id === truck.id) && patternFits(truck, pattern));
     if (!candidates.length) { warnings.push(`No separate truck can cover the ideal sandpit permit group: ${pattern.label}`); continue; }
-    const groupLoads = pattern.near + pattern.far; const truck = candidates.map((item) => ({ item, score: (comfortableTruckTrips(item) < groupLoads ? 10000 : 0) + previousSourceWork(state, item.id, date, "Sandpit") * 100 + previousCounts(state, item.id, date).total * 5 })).sort((a, b) => a.score - b.score || truckLabel(a.item).localeCompare(truckLabel(b.item)))[0].item;
+    const groupLoads = pattern.near + pattern.far; const truck = candidates.map(item=>({item,h:rotationHistory(state,item.id,date)})).sort((a,b)=>Number(comfortableTruckTrips(a.item)<groupLoads)-Number(comfortableTruckTrips(b.item)<groupLoads) || (a.h.sandDays+a.h.quarryDays?a.h.sandDays/(a.h.sandDays+a.h.quarryDays):0.5)-(b.h.sandDays+b.h.quarryDays?b.h.sandDays/(b.h.sandDays+b.h.quarryDays):0.5) || a.h.lastSandDate.localeCompare(b.h.lastSandDate) || rotationTieRank(state.trucks,date,a.item.id)-rotationTieRank(state.trucks,date,b.item.id))[0].item;
     groups.push({ truck, remaining: { near: pattern.near, far: pattern.far, stone: 0 }, assigned: { near: 0, far: 0, stone: 0 }, minimum: { near: pattern.minimumNear, far: pattern.minimumFar, stone: 0 } });
   }
   const assignments = [];
@@ -482,7 +482,7 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
     if (sourceType === "Quarry") { const quarryOnly = candidates.filter((truck) => normalise(truck.status) === "quarry only"); if (quarryOnly.length) candidates = quarryOnly; }
     if (zone === "far") { const unusedForFar = candidates.filter((truck) => dayCounts(created, truck.id).far === 0); if (unusedForFar.length) candidates = unusedForFar; }
     if (!candidates.length) { unresolved.push({ ...job, reason: `No available truck capability for ${job.zone}` }); continue; }
-    const winner = candidates.map((truck) => ({ truck, score: candidateScore(state, truck, dayCounts(created, truck.id), job, date) })).sort((a, b) => a.score - b.score || truckLabel(a.truck).localeCompare(truckLabel(b.truck)))[0].truck;
+    const winner = candidates.map((truck) => ({ truck, score: candidateScore(state, truck, dayCounts(created, truck.id), job, date) })).sort((a, b) => a.score - b.score || rotationTieRank(state.trucks,date,a.truck.id)-rotationTieRank(state.trucks,date,b.truck.id))[0].truck;
     created.push(assignmentFromJob(job, winner.id));
   }
   const numbered = renumberAssignments(created.sort((a, b) => a.truckId.localeCompare(b.truckId) || Number(b.early) - Number(a.early) || a.tripNumber - b.tripNumber));
