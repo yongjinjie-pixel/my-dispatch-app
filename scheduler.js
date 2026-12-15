@@ -649,33 +649,15 @@ export function loadScore(state, truckId, date) { const historical = previousCou
 /** Daily rotation evidence: plans and actual work are deliberately separate.
  * Missing history is unknown, not a quarry day or a day off. */
 export function rotationHistory(state, truckId, date) {
-  const start = date.slice(0, 7) + "-01";
-  const days = new Map();
-  const day = d => {
-    if (!d || d < start || d >= date) return null;
-    if (!days.has(d)) days.set(d, { sandPlan:false, quarryPlan:false, sandActual:false, quarryActual:false, otherActual:false, skipped:false });
-    return days.get(d);
-  };
-  for (const e of state.sandpitEntries || []) if (e.truckId === truckId) { const d=day(e.date); if(d) d.sandPlan=true; }
-  for (const e of [...(state.quarryOnlyEntries || []), ...(state.dailyTruckStatuses || []).filter(e=>normalise(e.status)==="quarry only")]) if(e.truckId===truckId){const d=day(e.date);if(d)d.quarryPlan=true;}
-  const actual=(e,materialId,sourceId)=>{
-    if(e.truckId!==truckId)return;
-    const d=day(e.date);if(!d)return;
-    const type=sourceById(state,sourceId || materialById(state,materialId)?.sourceId)?.type;
-    if(type==="Sandpit")d.sandActual=true;else if(type==="Quarry")d.quarryActual=true;else d.otherActual=true;
-  };
-  for(const e of state.tripLogs || []) if(e.truckId===truckId){
-    if(["completed","changed"].includes(normalise(e.status)))actual(e,e.actualMaterialId);
-    else if(normalise(e.status)==="skipped"){const d=day(e.date);if(d)d.skipped=true;}
-  }
-  for(const e of state.extraTripLogs || [])if(number(e.loads)>0)actual(e,e.materialId);
-  for(const e of state.quarryTripLogs || [])if(number(e.loads)>0)actual(e,e.materialId,e.sourceId);
+  const start=date.slice(0,7)+"-01", days=new Map();
+  const day=d=>{if(!d||d<start||d>=date)return null;if(!days.has(d))days.set(d,{sandPlan:false,quarryPlan:false,ml:false,gsl:false,worked:false});return days.get(d);};
+  for(const entry of state.sandpitEntries||[])if(entry.truckId===truckId){const d=day(entry.date);if(d){d.sandPlan=true;d.ml ||= entry.sourceId==="src-ml";d.gsl ||= entry.sourceId==="src-gsl";}}
+  for(const entry of [...(state.quarryOnlyEntries||[]),...(state.dailyTruckStatuses||[]).filter(e=>normalise(e.status)==="quarry only")])if(entry.truckId===truckId){const d=day(entry.date);if(d)d.quarryPlan=true;}
+  for(const entry of state.tripLogs||[])if(entry.truckId===truckId&&["completed","changed"].includes(normalise(entry.status))){const d=day(entry.date);if(d)d.worked=true;}
+  for(const entry of [...(state.extraTripLogs||[]),...(state.quarryTripLogs||[])])if(entry.truckId===truckId&&number(entry.loads)>0){const d=day(entry.date);if(d)d.worked=true;}
   const rows=[...days.entries()].map(([date,d])=>({date,...d}));
-  const sandDays=rows.filter(d=>d.sandActual).length;
-  const quarryDays=rows.filter(d=>d.quarryActual&&!d.sandActual&&!d.otherActual).length;
-  const sandOpportunities=rows.filter(d=>d.sandPlan||d.sandActual).length;
-  const quarryOpportunities=rows.filter(d=>!d.sandPlan&&!d.sandActual&&(d.quarryPlan||(d.quarryActual&&!d.otherActual))).length;
-  return {sandDays,quarryDays,sandOpportunities,quarryOpportunities,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.sandActual&&!d.quarryActual&&!d.otherActual).length, lastSandDate:rows.filter(d=>d.sandActual).map(d=>d.date).sort().pop()||"", rows};
+  const sandDays=rows.filter(d=>d.sandPlan).length, quarryDays=rows.filter(d=>d.quarryPlan&&!d.sandPlan).length;
+  return {sandDays,quarryDays,sandOpportunities:sandDays,quarryOpportunities:quarryDays,mlDays:rows.filter(d=>d.ml).length,gslDays:rows.filter(d=>d.gsl).length,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.worked).length,lastSandDate:rows.filter(d=>d.sandPlan).map(d=>d.date).sort().pop()||"",rows};
 }
 function rotationTieRank(trucks,date,id) { const ids=trucks.map(t=>t.id).sort(); const n=ids.length||1; const offset=Math.floor(Date.parse(date+"T00:00:00Z")/86400000)%n; return (ids.indexOf(id)-offset+n)%n; }
 export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
