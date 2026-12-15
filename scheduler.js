@@ -301,7 +301,9 @@ export function demandBalance(state,date,assignments=state.assignments){
  return {rows,unmatched:[...unmatched]};
 }
 function jobsForDate(state,date,lockedAssignments,filter=()=>true){
- return demandBalance(state,date,lockedAssignments).rows.filter(r=>filter(r.order)).flatMap(({order,onBoard,cancelled})=>Array.from({length:Math.max(0,number(order.loads)-onBoard-cancelled)},(_,index)=>({...order,loadIndex:index+1})));
+ const carriedIds=new Set(state.orders.filter(o=>o.date>date&&o.carriedFromAssignmentId).map(o=>o.carriedFromAssignmentId));
+ const carried=new Map();for(const a of lockedAssignments){if(a.date===date&&carriedIds.has(a.id)&&normalise((state.tripLogs||[]).find(l=>l.assignmentId===a.id)?.status||a.status)==="skipped")carried.set(a.orderId,(carried.get(a.orderId)||0)+1);}
+ return demandBalance(state,date,lockedAssignments).rows.filter(r=>filter(r.order)).flatMap(({order,onBoard,cancelled})=>Array.from({length:Math.max(0,number(order.loads)-onBoard-cancelled-(carried.get(order.id)||0))},(_,index)=>({...order,loadIndex:index+1})));
 }
 function assignmentFromJob(job, truckId) { return { id: uid("assignment"), date: job.date, truckId, orderId: job.id, customerId: job.customerId, zone: job.zone, kind: job.kind, source: job.source, sourceId: job.sourceId, materialId: job.materialId, product: job.product, productLabel: job.productLabel, notes: job.notes, deliveryWindow: job.deliveryWindow || "", early: Boolean(job.early), status: "Planned", tripNumber: 0, createdAt: new Date().toISOString() }; }
 
@@ -537,12 +539,12 @@ export function recordActualTrip(state, assignmentId, { actualCustomerId, actual
 export function carrySkippedDelivery(state, { assignmentId, targetDate }) {
   const assignment = state.assignments.find((item) => item.id === assignmentId); const log = state.tripLogs.find((item) => item.assignmentId === assignmentId);
   const skipped = normalise(log?.status || assignment?.status) === "skipped";
-  if (!assignment || !targetDate || !skipped || assignment.quarryRequestId || /^Customer cancelled(?: — |$)/.test(log?.remark || "")) return { state, carried: null, reason: "Only a skipped customer delivery can be carried forward" };
+  if (!assignment || !targetDate || targetDate <= assignment.date || !skipped || assignment.quarryRequestId || /^Customer cancelled(?: — |$)/.test(log?.remark || "")) return { state, carried: null, reason: "Only a skipped customer delivery can be carried forward" };
   const existing = state.orders.find((item) => item.carriedFromAssignmentId === assignmentId);
   if (existing) return { state, carried: existing, alreadyCarried: true };
   const customer = state.customers.find((item) => item.id === assignment.customerId); if (!customer) return { state, carried: null, reason: "Customer is no longer available" };
-  const original = state.orders.find((item) => item.id === assignment.orderId); const allowed = customerAllowedMaterialIds(state, customer); const override = Boolean(original?.materialOverride); const materialId = override && allowed.includes(original?.materialId) ? original.materialId : (allowed.includes(assignment.materialId) ? assignment.materialId : defaultCustomerMaterialId(state, customer));
-  if (!materialId) return { state, carried: null, reason: "This customer needs a valid material rule" };
+  const original = state.orders.find((item) => item.id === assignment.orderId); const allowed = customerAllowedMaterialIds(state, customer); const override = Boolean(original?.materialOverride); const materialId = original?.materialId || assignment.materialId;
+  if (!materialId || !allowed.includes(materialId)) return { state, carried: null, reason: "Review original material rule before carrying this delivery" };
   const sequence = Math.max(0, ...state.orders.filter((item) => item.date === targetDate).map((item) => number(item.sequence))) + 1;
   const carried = makeOrderFromMaterial({ id: uid("order"), date: targetDate, customerId: assignment.customerId, loads: 1, zone: assignment.zone || customer.defaultZone, kind: assignment.kind || customer.kind, materialId, materialOverride: override, early: Boolean(assignment.early), deliveryWindow: original?.deliveryWindow || assignment.deliveryWindow || "", notes: original?.notes || assignment.notes || "", sequence, carriedFromAssignmentId: assignment.id, carriedFromDate: assignment.date }, state);
   return { state: { ...state, orders: [...state.orders, carried], makeUps: (state.makeUps || []).map((item) => item.assignmentId === assignment.id ? { ...item, status: "Carried", carriedOrderId: carried.id, carriedToDate: targetDate } : item), updatedAt: new Date().toISOString() }, carried };
