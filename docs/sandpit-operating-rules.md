@@ -44,3 +44,8 @@ The operator reports PTG enforcement risk when a vehicle other than the register
 - Current operating older-truck cohort: JSN4460 and 6307; the operator alternates GSL period permit registration between them every two weeks. Read live registration and availability, not a fixed plate or automatic renewal assumption.
 - Prefer the registered older truck for GSL-only residual sand work. The operator reports that other trucks with a same-day ML permit have adequate coverage for ML + GSL under current practice. This coverage is operator-reported, not independently verified legal authorisation; confirm applicable permit terms before treating it as compliant. Do not recommend unverified GSL-only access for other trucks.
 - Keep breakdown exclusions and customer material requirements authoritative.
+
+### Opportunity-adjusted fairness
+- Equal sandpit-day counts are not the objective. Compare comparable feasible work opportunities and distinguish permit-driven residual assignments from ordinary rotation.
+- Prefer the registered older truck for feasible two-load GSL-only residual work rather than underutilising a newer truck. Extra sandpit days arising from this role are legitimate; do not automatically penalise the truck or force inefficient compensating assignments.
+- Keep raw Masuk history intact; report ordinary rotation and permit-driven exceptions separately when supported by recorded evidence. Never retrospectively invent reasons for historical assignments. Use actual delivery logs for workload fairness. Historical permit registration must be date-specific.
