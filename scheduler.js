@@ -237,7 +237,7 @@ export function ensureState(raw) {
     return { ...log, actualCustomerId, actualMaterialId, driverId: driverById(state, log.driverId)?.id || assignment?.driverId || driverIdForTruckOnDate(state, log.truckId, log.date), updatedAt: log.updatedAt || log.recordedAt || new Date().toISOString() };
   });
   state.extraTripLogs = state.extraTripLogs.filter((entry) => entry?.date && state.trucks.some((truck) => truck.id === entry.truckId) && state.customers.some((customer) => customer.id === entry.customerId)).map((entry) => {
-    const target = state.customers.find((customer) => customer.id === entry.customerId); const allowed = customerAllowedMaterialIds(state, target); const materialId = allowed.includes(entry.materialId) ? entry.materialId : defaultCustomerMaterialId(state, target);
+    const target = state.customers.find((customer) => customer.id === entry.customerId); const allowed = customerAllowedMaterialIds(state, target); const materialId = entry.materialId || defaultCustomerMaterialId(state, target);
     return { id: entry.id || uid("extra-log"), date: entry.date, truckId: entry.truckId, customerId: entry.customerId, materialId, driverId: driverById(state, entry.driverId)?.id || driverIdForTruckOnDate(state, entry.truckId, entry.date), loads: number(entry.loads) || 1, remark: entry.remark || "", updatedAt: entry.updatedAt || new Date().toISOString() };
   });
   const quarryEnquirySequenceByDate = new Map();
