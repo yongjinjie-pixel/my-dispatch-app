@@ -254,28 +254,24 @@ export function ensureState(raw) {
 
 function dayCounts(assignments, truckId) { const counts = { total: 0, near: 0, far: 0, stone: 0 }; assignments.filter((item) => item.truckId === truckId).forEach((item) => { counts.total += 1; if (normalise(item.kind) !== "quarry") counts[zoneKey(item.zone)] += 1; }); return counts; }
 function profileFits(truck, counts) { return activeProfiles(truck).some((profile) => counts.near <= profile.near && counts.far <= profile.far && counts.stone <= profile.stone && counts.total <= profileTotal(profile)); }
-function previousCounts(state, truckId, date) {
-  const from = new Date(`${date}T00:00:00`); from.setDate(from.getDate() - 30); const counts = { total: 0, near: 0, far: 0, stone: 0 };
-  state.assignments.filter((item) => item.truckId === truckId && item.date < date && item.status !== "Skipped" && new Date(`${item.date}T00:00:00`) >= from).forEach((item) => { counts.total += 1; counts[zoneKey(item.zone)] += 1; });
-  (state.extraTripLogs || []).filter((item) => item.truckId === truckId && item.date < date && new Date(`${item.date}T00:00:00`) >= from).forEach((item) => { const loads = number(item.loads); const target = state.customers.find((customer) => customer.id === item.customerId); const material = materialById(state, item.materialId); const zone = material?.defaultZone || target?.defaultZone || "Near"; counts.total += loads; counts[zoneKey(zone)] += loads; });
-  return counts;
+function actualWorkHistory(state,date) {
+  const from=new Date(date+"T00:00:00Z");from.setUTCDate(from.getUTCDate()-30);const start=from.toISOString().slice(0,10);
+  const within=x=>x.date>=start&&x.date<date;
+  const assignments=new Map(state.assignments.map(a=>[a.id,a]));
+  const rows=[];
+  for(const log of state.tripLogs||[])if(within(log)&&["completed","changed"].includes(normalise(log.status))){
+    const a=assignments.get(log.assignmentId),m=materialById(state,log.actualMaterialId),c=state.customers.find(x=>x.id===log.actualCustomerId);
+    rows.push({...log,driverId:log.driverId||a?.driverId,zone:m?.defaultZone||c?.defaultZone||a?.zone||"Near",sourceId:m?.sourceId||a?.sourceId,loads:1});
+  }
+  for(const x of state.extraTripLogs||[])if(within(x)&&number(x.loads)>0){const m=materialById(state,x.materialId),c=state.customers.find(c=>c.id===x.customerId);rows.push({...x,zone:m?.defaultZone||c?.defaultZone||"Near",sourceId:m?.sourceId});}
+  for(const x of state.quarryTripLogs||[])if(within(x)&&number(x.loads)>0)rows.push({...x,zone:"Stone"});
+  return rows;
 }
-function previousDriverCounts(state, driverId, date) {
-  const from = new Date(`${date}T00:00:00`); from.setDate(from.getDate() - 30); const counts = { total: 0, near: 0, far: 0, stone: 0 };
-  if (!driverId) return counts;
-  const inRange = (item) => item.date < date && new Date(`${item.date}T00:00:00`) >= from && recordedDriverId(state, item) === driverId;
-  state.assignments.filter((item) => inRange(item) && item.status !== "Skipped").forEach((item) => { counts.total += 1; counts[zoneKey(item.zone)] += 1; });
-  (state.extraTripLogs || []).filter(inRange).forEach((item) => { const loads = number(item.loads); const target = state.customers.find((customer) => customer.id === item.customerId); const material = materialById(state, item.materialId); const zone = material?.defaultZone || target?.defaultZone || "Near"; counts.total += loads; counts[zoneKey(zone)] += loads; });
-  (state.quarryTripLogs || []).filter(inRange).forEach((item) => { counts.total += number(item.loads); counts.stone += number(item.loads); });
-  return counts;
-}
+function actualCounts(rows){const counts={total:0,near:0,far:0,stone:0};for(const x of rows){const n=number(x.loads);counts.total+=n;counts[zoneKey(x.zone)]+=n;}return counts;}
+function previousCounts(state,truckId,date){return actualCounts(actualWorkHistory(state,date).filter(x=>x.truckId===truckId));}
+function previousDriverCounts(state,driverId,date){return actualCounts(driverId?actualWorkHistory(state,date).filter(x=>x.driverId===driverId):[]);}
 function sourceTypeFor(state, item) { return sourceById(state, item.sourceId)?.type || (normalise(item.kind) === "stone" ? "Quarry" : "Sandpit"); }
-function previousSourceWork(state, truckId, date, sourceType) {
-  const from = new Date(`${date}T00:00:00`); from.setDate(from.getDate() - 30);
-  const assigned = state.assignments.filter((item) => item.truckId === truckId && item.date < date && item.status !== "Skipped" && new Date(`${item.date}T00:00:00`) >= from && sourceTypeFor(state, item) === sourceType).length;
-  const quarryLogged = sourceType === "Quarry" ? (state.quarryTripLogs || []).filter((item) => item.truckId === truckId && item.date < date && new Date(`${item.date}T00:00:00`) >= from).reduce((sum, item) => sum + number(item.loads), 0) : 0;
-  return assigned + quarryLogged;
-}
+function previousSourceWork(state,truckId,date,sourceType){return actualWorkHistory(state,date).filter(x=>x.truckId===truckId&&sourceById(state,x.sourceId)?.type===sourceType).reduce((sum,x)=>sum+number(x.loads),0);}
 function candidateScore(state, truck, counts, job, date) {
   const historical = previousCounts(state, truck.id, date); const zone = zoneKey(job.zone); const special = zone === "far" || zone === "stone";
   const driverHistorical = previousDriverCounts(state, driverIdForTruckOnDate(state, truck.id, date), date);
