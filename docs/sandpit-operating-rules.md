@@ -21,3 +21,8 @@ Current default: for one or two sand deliveries per truck, prefer GSL only and a
 - Four sand loads represent full utilisation for a suitable short-haul profile, not the normal target. Older trucks should normally receive three sand loads; use a fourth only when necessary and within their verified capability.
 - Treat three loads as a soft preference, not a universal capacity or a hard constraint. Near/far route profiles, saved daily plans, customer requirements and vehicle availability remain authoritative. Do not infer vehicle age from registration number.
 - Permit savings remain secondary to customer coverage, practical workload and operational reserve. Validate this against historical dispatch before release.
+
+### New versus old trucks and route synergy
+- New trucks can handle 3 Near + 1 Far sand loads; old trucks cannot normally handle that combination. Budget one fewer load for old trucks relative to comparable new-truck routes (e.g. 2 Near + 1 Far as a planning reference, subject to verified profiles).
+- When a quarry delivery destination is close to the sandpit and the route is operationally compatible, the dispatcher may use a five-load combination described as 4 Near sand + 1 Far. Do not assume every quarry order qualifies or infer the fifth load's material without confirming the route definition.
+- Use verified vehicle profiles and explicit route compatibility, not plate numbers or generic zone alone. Retain comfortable utilisation preference when demand is low; do not automatically target maximum capacity.
