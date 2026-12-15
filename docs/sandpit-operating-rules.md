@@ -10,4 +10,6 @@ Confirmed by operator, 2026-12-15.
 - Local deterministic JavaScript only; no AI or cloud dependency.
 - Implementation and historical replay pending. Do not interpret this specification as a completed allocator change.
 
-Historical trip-log check (2026-12-15 backup, completed/changed ML/GSL deliveries only): GSL-only examples include 4460 on Dec 5 (one), 9465 and 6307 on Nov 27 (two each). Historical source choices vary; current operator rules take precedence. No private backup data is committed.
+Historical source-of-truth correction: use evening published Masuk ML / Masuk GSL records (sandpitEntries where they represent the published plan) for historical sandpit allocation and planned permit counts. Trip-log customer material source is not reliable evidence of actual pit entry. Use trip logs for actual delivery/workload fairness, not to infer pit choice. Do not treat planned entry as verified actual entry or permit purchase.
+
+Current default: for one or two sand deliveries per truck, prefer GSL only and avoid an ML permit, subject to customer requirements. This is a soft cost preference.
