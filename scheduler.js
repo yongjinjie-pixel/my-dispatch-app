@@ -286,15 +286,22 @@ export function renumberAssignments(assignments) {
   const grouped = new Map(); assignments.forEach((assignment) => { const key = `${assignment.date}|${assignment.truckId}`; grouped.set(key, [...(grouped.get(key) || []), assignment]); });
   return [...grouped.values()].flatMap((items) => items.sort((a, b) => a.tripNumber - b.tripNumber || String(a.createdAt).localeCompare(String(b.createdAt))).map((item, index) => ({ ...item, tripNumber: index + 1 })));
 }
-function jobsForDate(state, date, lockedAssignments, filter = () => true) {
-  const lockedByOrder = new Map(); lockedAssignments.forEach((item) => {
-    const log=(state.tripLogs||[]).find(l=>l.assignmentId===item.id);
-    const skipped=normalise(log?.status||item.status)==="skipped";
-    const cancelled=/^Customer cancelled(?: — |$)/.test(log?.remark||"");
-    if(skipped&&!cancelled)return;
-    lockedByOrder.set(item.orderId,(lockedByOrder.get(item.orderId)||0)+1);
-  });
-  return state.orders.filter((order) => order.date === date && number(order.loads) > 0 && filter(order)).flatMap((order) => Array.from({ length: Math.max(0, number(order.loads) - (lockedByOrder.get(order.id) || 0)) }, (_, index) => ({ ...order, loadIndex: index + 1 })));
+export function demandBalance(state,date,assignments=state.assignments){
+ const rows=state.orders.filter(o=>o.date===date).map(order=>({order,onBoard:0,actual:0,cancelled:0}));
+ const unmatched=new Set(),logs=new Map((state.tripLogs||[]).map(l=>[l.assignmentId,l]));
+ const match=(o,c,m)=>o.customerId===c&&(o.materialId===m||(!o.materialOverride&&materialById(state,o.materialId)&&materialById(state,m)&&normalise(materialById(state,o.materialId).name)===normalise(materialById(state,m).name)&&normalise(materialById(state,o.materialId).kind)===normalise(materialById(state,m).kind)&&customerAllowedMaterialIds(state,state.customers.find(x=>x.id===c)).includes(m)));
+ const allocate=(field,c,m,z,id,loads)=>{
+  const candidates=rows.filter(r=>match(r.order,c,m)).sort((a,b)=>Number(b.order.id===id)-Number(a.order.id===id)||Number(b.order.zone===z)-Number(a.order.zone===z)||number(a.order.sequence)-number(b.order.sequence));
+  for(let i=0;i<loads;i++){const row=candidates.find(r=>r[field]<Math.max(0,number(r.order.loads)-(field==="cancelled"?0:r.cancelled)))||candidates[0];if(row)row[field]++;else unmatched.add((state.customers.find(x=>x.id===c)?.name||"Unknown customer")+" · "+materialLabel(state,m));}
+ };
+ const relevant=assignments.filter(a=>a.date===date&&!a.quarryRequestId&&a.customerId);
+ for(const a of relevant){const l=logs.get(a.id);if(normalise(l?.status||a.status)==="skipped"&&/^Customer cancelled(?: — |$)/.test(l?.remark||""))allocate("cancelled",a.customerId,a.materialId,a.zone,a.orderId,1);}
+ for(const a of relevant){const l=logs.get(a.id),status=normalise(l?.status||a.status);if(status==="skipped")continue;const c=l?.actualCustomerId||a.customerId,m=l?.actualMaterialId||a.materialId;allocate("onBoard",c,m,a.zone,a.orderId,1);if(["completed","changed"].includes(status))allocate("actual",c,m,a.zone,a.orderId,1);}
+ for(const x of state.extraTripLogs||[]){if(x.date!==date||number(x.loads)<=0)continue;for(const field of ["onBoard","actual"])allocate(field,x.customerId,x.materialId,"","",number(x.loads));}
+ return {rows,unmatched:[...unmatched]};
+}
+function jobsForDate(state,date,lockedAssignments,filter=()=>true){
+ return demandBalance(state,date,lockedAssignments).rows.filter(r=>filter(r.order)).flatMap(({order,onBoard,cancelled})=>Array.from({length:Math.max(0,number(order.loads)-onBoard-cancelled)},(_,index)=>({...order,loadIndex:index+1})));
 }
 function assignmentFromJob(job, truckId) { return { id: uid("assignment"), date: job.date, truckId, orderId: job.id, customerId: job.customerId, zone: job.zone, kind: job.kind, source: job.source, sourceId: job.sourceId, materialId: job.materialId, product: job.product, productLabel: job.productLabel, notes: job.notes, deliveryWindow: job.deliveryWindow || "", early: Boolean(job.early), status: "Planned", tripNumber: 0, createdAt: new Date().toISOString() }; }
 
