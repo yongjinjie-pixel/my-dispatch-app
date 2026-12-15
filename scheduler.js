@@ -140,7 +140,7 @@ export function customerRuleSummary(state, customer) {
 }
 export function makeOrderFromMaterial(order, state) {
   const target = state.customers.find((item) => item.id === order.customerId); const materialId = order.materialId || defaultCustomerMaterialId(state, target); const details = materialFields(state, materialId);
-  return { ...order, ...details, kind: target?.kind || order.kind || materialById(state, materialId)?.kind || "Sand", zone: order.zone || target?.defaultZone || materialById(state, materialId)?.defaultZone || "Near", updatedAt: new Date().toISOString() };
+  return { ...order, ...details, kind: materialById(state, materialId)?.kind || order.kind || target?.kind || "Sand", zone: order.zone || target?.defaultZone || materialById(state, materialId)?.defaultZone || "Near", updatedAt: new Date().toISOString() };
 }
 
 function customerSeed(materials) {
