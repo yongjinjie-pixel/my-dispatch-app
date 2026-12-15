@@ -3,7 +3,7 @@ import {
   carrySkippedDelivery, dailyTruckStatusForDate, driverById, driverForTruckOnDate, effectiveDailyTruckStatus, defaultCustomerMaterialId, defaultState, ensureState, financialSummary, isDispatchable, loadScore, makeOrderFromMaterial, markDriverAbsent,
   addExtraTripLog, addQuarryTripLog, makeWhatsAppMessage, materialById, materialLabel, maximumTruckTrips, recordActualTrip, removeExtraTripLog, removeQuarryTripLog, renumberAssignments,
   quarryEnquiriesForDate, replaceManualAssignmentOrder, replaceManualAssignmentQuarryRequest, sandpitPermitPlan,
-  previewDispatch, recommendSandpitSources, sandpitRotationSuggestions, sourceById, sourceShort, tallyForDate, tomorrowISO, truckLabel, uid, updateDriverAbsenceRemark, updateExtraTripLog, updateQuarryTripLog,
+  demandBalance, previewDispatch, recommendSandpitSources, sandpitRotationSuggestions, sourceById, sourceShort, tallyForDate, tomorrowISO, truckLabel, uid, updateDriverAbsenceRemark, updateExtraTripLog, updateQuarryTripLog,
 } from "./scheduler.js?v=20260824-2";
 
 const STORAGE_KEY = "dispatch-pilot-state-v12";
@@ -311,39 +311,7 @@ function fairnessHistoryPanel() {
   return `<section class="panel compact-panel fairness-panel"><div class="section-head"><div><h2>Recommended trucks</h2></div></div><label class="history-customer-picker">Customer<select data-history-customer>${options.map((item) => `<option value="${esc(item.id)}" ${item.id === selected.id ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>${suggestions}<details><summary>Delivery history</summary><div class="delivery-history-list"><small>Latest 10 completed deliveries up to ${esc(shortDispatchDate(ui.date))}</small>${deliveries}</div>${changes}</details></section>`;
 }
 function actualLogFor(assignment) { return state.tripLogs.find((item) => item.assignmentId === assignment?.id); }
-function effectiveOrderTally() {
-  const orders=dispatchOrders();
-  const rows=new Map(orders.map(order=>[order.id,{order,onBoard:0,actual:0,cancelled:0}]));
-  const unmatched=[];
-  const match=(order,customerId,materialId)=>{
-    if(order.customerId!==customerId)return false;
-    if(order.materialId===materialId)return true;
-    if(order.materialOverride)return false;
-    const a=state.materials.find(m=>m.id===order.materialId),b=state.materials.find(m=>m.id===materialId);
-    return Boolean(a&&b&&a.name.trim().toLowerCase()===b.name.trim().toLowerCase()&&customerAllowedMaterialIds(state,customer(customerId)).includes(materialId));
-  };
-  const allocate=(field,customerId,materialId,zone,preferredId,loads)=>{
-    const candidates=[...rows.values()].filter(r=>match(r.order,customerId,materialId)).sort((a,b)=>Number(b.order.id===preferredId)-Number(a.order.id===preferredId)||Number(b.order.zone===zone)-Number(a.order.zone===zone)||number(a.order.sequence)-number(b.order.sequence));
-    for(let i=0;i<loads;i++){
-      const row=candidates.find(r=>r[field]<Math.max(0,number(r.order.loads)-(field==="cancelled"?0:r.cancelled)))||candidates[0];
-      if(row)row[field]++;else unmatched.push((customer(customerId)?.name||"Unknown customer")+" · "+materialLabel(state,materialId));
-    }
-  };
-  const assignments=activeAssignments().filter(a=>!a.quarryRequestId&&a.customerId);
-  for(const a of assignments){const log=actualLogFor(a);if(log?.status==="Skipped"&&/^Customer cancelled(?: — |$)/.test(log.remark||""))allocate("cancelled",a.customerId,a.materialId,a.zone,a.orderId,1);}
-  for(const a of assignments){
-    const log=actualLogFor(a);const status=log?.status||a.status;
-    if(status==="Skipped")continue;
-    const c=log?.actualCustomerId||a.customerId,m=log?.actualMaterialId||a.materialId;
-    allocate("onBoard",c,m,a.zone,a.orderId,1);
-    if(["Completed","Changed"].includes(status))allocate("actual",c,m,a.zone,a.orderId,1);
-  }
-  for(const x of (state.extraTripLogs||[]).filter(x=>x.date===ui.date)){
-    allocate("onBoard",x.customerId,x.materialId,"","",number(x.loads)||1);
-    allocate("actual",x.customerId,x.materialId,"","",number(x.loads)||1);
-  }
-  return {rows:[...rows.values()],unmatched:[...new Set(unmatched)]};
-}
+function effectiveOrderTally() { return demandBalance(state,ui.date); }
 function orderTallyTable(){
   const tally=effectiveOrderTally(),actualMode=ui.tab==="logs";
   const matches=r=>(actualMode?r.actual:r.onBoard)===Math.max(0,number(r.order.loads)-r.cancelled);
