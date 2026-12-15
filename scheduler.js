@@ -310,10 +310,19 @@ function assignmentFromJob(job, truckId) { return { id: uid("assignment"), date:
 // Manual dispatch is deliberately permissive. The dispatcher may have a
 // special operational reason to place a load beyond a saved route profile;
 // the board shows the resulting totals instead of silently changing a plan.
+export function unloadingCompatible(state,truck,order){
+ if(!truck||!order)return false;
+ const customer=state.customers.find(c=>c.id===order.customerId);
+ const required=normalise(customer?.requiredTippingDirection||(/yong\s*seng/i.test(customer?.name||"")?"left":""));
+ if(!required||required==="any")return true;
+ const plate=String(truck.number||"").replace(/\s/g,"");
+ const direction=normalise(truck.frontTippingDirection||(["4460","6307"].includes(plate)?"right":""));
+ return direction===required;
+}
 export function addManualOrderLoad(state, { date, orderId, truckId, tripNumber }) {
   const order = state.orders.find((item) => item.id === orderId && item.date === date);
   const targetTruck = state.trucks.find((item) => item.id === truckId);
-  if (!order || !targetTruck || !isDispatchable(targetTruck)) return state;
+  if (!order || !targetTruck || !isDispatchable(targetTruck) || !unloadingCompatible(state,targetTruck,order)) return state;
   const assignment = { ...assignmentFromJob(order, targetTruck.id), driverId: driverIdForTruckOnDate(state, targetTruck.id, date) };
   const requestedSlot = Math.max(0, number(tripNumber)); const usedSlots = new Set(state.assignments.filter((item) => item.date === date && item.truckId === truckId).map((item) => number(item.tripNumber))); const nextSlot = requestedSlot || Array.from({ length: Math.max(1, ...usedSlots, 0) + 1 }, (_, index) => index + 1).find((slot) => !usedSlots.has(slot)) || 1;
   if (usedSlots.has(nextSlot)) return state;
@@ -350,7 +359,7 @@ export function replaceManualAssignmentQuarryRequest(state, { assignmentId, requ
 export function replaceManualAssignmentOrder(state, { assignmentId, orderId }) {
   const assignment = state.assignments.find((item) => item.id === assignmentId);
   const order = state.orders.find((item) => item.id === orderId && item.date === assignment?.date);
-  if (!assignment || !order || normalise(assignment.status) !== "planned") return state;
+  if (!assignment || !order || normalise(assignment.status) !== "planned" || !unloadingCompatible(state,state.trucks.find(t=>t.id===assignment.truckId),order)) return state;
   const replacement = { ...assignmentFromJob(order, assignment.truckId), driverId: assignment.driverId || driverIdForTruckOnDate(state, assignment.truckId, assignment.date) };
   return {
     ...state,
@@ -491,7 +500,7 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
   const priority = (job) => job.early ? 0 : zoneKey(job.zone) === "far" ? 1 : zoneKey(job.zone) === "stone" ? 2 : 3; jobs.sort((a, b) => priority(a) - priority(b) || a.customerId.localeCompare(b.customerId));
   const trucks = state.trucks.filter(isDispatchable); const rotation=new Map(sandpitRotationSuggestions(state,date,trucks).map((h,i)=>[h.truckId,i])); const created = [...lockedAssignments]; const unresolved = [];
   for (const job of jobs) {
-    const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next); });
+    const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (!unloadingCompatible(state,truck,job)) return false; if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next); });
     if (sourceType === "Quarry") { const quarryOnly = candidates.filter((truck) => normalise(truck.status) === "quarry only"); if (quarryOnly.length) candidates = quarryOnly; }
     if (sourceType === "Sandpit") {
       const grouped=new Set((state.sandpitEntries||[]).filter(e=>e.date===date).map(e=>e.truckId));
