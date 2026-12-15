@@ -338,3 +338,26 @@ input,select,textarea{border-radius:10px;accent-color:var(--blue);}
 .compact-table th{letter-spacing:.025em;}
 .compact-table td{padding-top:9px;padding-bottom:9px;}
 @media(max-width:520px){.panel,.dispatch-card{padding:11px;}h1{font-size:23px;}h2{font-size:18px;}}
+
+/* Orders: responsive card layout retains the same editable row and event targets. */
+.order-entry-card summary{color:var(--blue);font-weight:800;padding:6px 0;}
+@media(max-width:600px){
+[data-scroll-key="order-lines"]{max-height:none;overflow:visible;border:0;background:transparent;}
+[data-scroll-key="order-lines"] .orders-table{display:block;min-width:0;width:100%;}
+[data-scroll-key="order-lines"] thead{display:none;}
+[data-scroll-key="order-lines"] tbody{display:grid;gap:12px;}
+[data-scroll-key="order-lines"] tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);}
+[data-scroll-key="order-lines"] td{display:block;position:static!important;min-width:0!important;width:auto!important;max-width:none!important;background:transparent!important;border:0;box-shadow:none;padding:0;}
+[data-scroll-key="order-lines"] td:first-child{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:8px;}
+[data-scroll-key="order-lines"] td:nth-child(6),[data-scroll-key="order-lines"] td:nth-child(7){grid-column:1/-1;}
+[data-scroll-key="order-lines"] td:nth-child(2)::before{content:"Loads";}
+[data-scroll-key="order-lines"] td:nth-child(3)::before{content:"Zone";}
+[data-scroll-key="order-lines"] td:nth-child(5)::before{content:"Delivery time";}
+[data-scroll-key="order-lines"] td:nth-child(6)::before{content:"Material / source";}
+[data-scroll-key="order-lines"] td:nth-child(7)::before{content:"Remark";}
+[data-scroll-key="order-lines"] td::before{display:block;color:var(--muted);font-size:11px;margin-bottom:4px;}
+[data-scroll-key="order-lines"] td:last-child{text-align:right;}
+[data-scroll-key="order-lines"] td.empty-cell{grid-column:1/-1;}
+.order-entry-card .inline-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.order-entry-card select,.order-entry-card input{min-width:0;}
+}
