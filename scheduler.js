@@ -435,7 +435,10 @@ function sandpitPermitPlanForJobs(state, date, jobs, periodInfo = {}) {
   const workingTrucks = state.trucks.filter(isDispatchable);
   const markedQuarryOnly = workingTrucks.filter((truck) => normalise(truck.status) === "quarry only").length;
   const suggestedQuarryOnlyCount = Math.max(0, workingTrucks.length - groups.length - (periodInfo.permits?.length || 0));
-  const recommendedQuarryOnlyTruckIds = workingTrucks.filter((truck) => normalise(truck.status) !== "scheduled repair" && !(periodInfo.permits || []).some((permit) => permit.truckId === truck.id)).sort((left, right) => previousSourceWork(state, left.id, date, "Quarry") - previousSourceWork(state, right.id, date, "Quarry") || previousSourceWork(state, right.id, date, "Sandpit") - previousSourceWork(state, left.id, date, "Sandpit") || truckLabel(left).localeCompare(truckLabel(right))).slice(0, suggestedQuarryOnlyCount).map((truck) => truck.id);
+  const sandRanking = sandpitRotationSuggestions(state,date,workingTrucks);
+  const sandPriority = new Map(sandRanking.map((item,index)=>[item.truckId,index]));
+  const reserved = new Set((periodInfo.permits || []).map(p=>p.truckId));
+  const recommendedQuarryOnlyTruckIds = workingTrucks.filter(t=>normalise(t.status)!=="scheduled repair"&&!reserved.has(t.id)).sort((a,b)=>Number(normalise(b.status)==="quarry only")-Number(normalise(a.status)==="quarry only") || (sandPriority.get(b.id)??Number.MAX_SAFE_INTEGER)-(sandPriority.get(a.id)??Number.MAX_SAFE_INTEGER) || rotationTieRank(workingTrucks,date,a.id)-rotationTieRank(workingTrucks,date,b.id)).slice(0,suggestedQuarryOnlyCount).map(t=>t.id);
   return { nearLoads, farLoads, sandLoads: jobs.length + (periodInfo.assignments?.length || 0), dailyPermitLoads: jobs.length, targetNearLoads, minimumNearLoads, minimumExtraNearLoads: Math.max(0, minimumNearLoads - nearLoads), normalCapacityExtraNearLoads: Math.max(0, targetNearLoads - nearLoads), fullCapacityExtraNearLoads: Math.max(0, farGroups * 3 + Math.ceil(Math.max(0, nearLoads - farGroups * 3) / 5) * 5 - nearLoads), extraNearLoads: Math.max(0, targetNearLoads - nearLoads), groups, groupCount: groups.length, eligibleTruckCount: eligibleTrucks.length, workingTruckCount: workingTrucks.length, markedQuarryOnly, suggestedQuarryOnlyCount, recommendedQuarryOnlyTruckIds, periodPermitCount: periodInfo.permits?.length || 0, periodReservedLoads: periodInfo.assignments?.length || 0, periodPermitTruckIds: [...new Set((periodInfo.permits || []).map((permit) => permit.truckId))], periodWarnings: periodInfo.warnings || [] };
 }
 export function sandpitPermitPlan(state, date) {
@@ -676,8 +679,9 @@ export function rotationHistory(state, truckId, date) {
   const quarryOpportunities=rows.filter(d=>!d.sandPlan&&!d.sandActual&&(d.quarryPlan||(d.quarryActual&&!d.otherActual))).length;
   return {sandDays,quarryDays,sandOpportunities,quarryOpportunities,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.sandActual&&!d.quarryActual&&!d.otherActual).length, lastSandDate:rows.filter(d=>d.sandActual).map(d=>d.date).sort().pop()||"", rows};
 }
+function rotationTieRank(trucks,date,id) { const ids=trucks.map(t=>t.id).sort(); const n=ids.length||1; const offset=Math.floor(Date.parse(date+"T00:00:00Z")/86400000)%n; return (ids.indexOf(id)-offset+n)%n; }
 export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
-  const ids=trucks.map(t=>t.id).sort(); const offset=Math.floor(Date.parse(date+"T00:00:00Z")/86400000)%Math.max(1,ids.length); const tie=id=>(ids.indexOf(id)-offset+ids.length)%ids.length;
+  const tie=id=>rotationTieRank(trucks,date,id);
   return trucks.filter(t=>["available","active"].includes(normalise(effectiveDailyTruckStatus(state,t,date).status)) && !(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===t.id) && activeProfiles(t).some(p=>p.near>0||p.far>0)).map(t=>{
     const h=rotationHistory(state,t.id,date), total=h.sandDays+h.quarryDays;
     return {truckId:t.id,...h,ratio:total?h.sandDays/total:null};
