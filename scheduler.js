@@ -496,6 +496,8 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
     if (sourceType === "Sandpit") {
       const grouped=new Set((state.sandpitEntries||[]).filter(e=>e.date===date).map(e=>e.truckId));
       for(const a of created)if(normalise(a.status)!=="skipped"&&sourceTypeFor(state,a)==="Sandpit")grouped.add(a.truckId);
+      const comfortable=candidates.filter(t=>{const c=dayCounts(created,t.id);return c.near+c.far<3&&c.total<comfortableTruckTrips(t);});
+      if(comfortable.length)candidates=comfortable;
       const existingGroup=candidates.filter(t=>grouped.has(t.id));
       if(existingGroup.length)candidates=existingGroup;
     }
