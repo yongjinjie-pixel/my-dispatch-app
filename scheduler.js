@@ -182,7 +182,7 @@ export function defaultState() {
   const date = tomorrowISO(); const now = new Date().toISOString();
   const sources = sourceSeed.map(([id, name, type]) => ({ id, name, type, notes: "", weighbridgeContact: "", quarryNote: "", quarryCustomers: [], ...sourcePermitDefaults({ name, type }), updatedAt: now }));
   const materials = materialSeed.map(([id, sourceId, name, kind, defaultZone]) => ({ id, sourceId, name, kind, defaultZone, notes: "", updatedAt: now }));
-  const trucks = truckSeed.map(([plate, prefix, status, daily, near, far, stone]) => ({ id: `truck-${plate}`, prefix, number: plate, status, driverAvailability: "Driver available", capabilities: capabilitiesFromLegacy(daily, near, far, stone), comfortableLoads: daily >= 5 ? 4 : Math.min(3, daily), repairCapacity: { near: 0, far: 0, stone: 0 }, repairTime: "Morning", earlyRepair: false, dailyMax: daily, nearMax: near, farMax: far, stoneMax: stone, notes: "", updatedAt: now }));
+  const trucks = truckSeed.map(([plate, prefix, status, daily, near, far, stone]) => ({ id: `truck-${plate}`, prefix, number: plate, frontTippingDirection: initialTippingDirection({number:plate}), status, driverAvailability: "Driver available", capabilities: capabilitiesFromLegacy(daily, near, far, stone), comfortableLoads: daily >= 5 ? 4 : Math.min(3, daily), repairCapacity: { near: 0, far: 0, stone: 0 }, repairTime: "Morning", earlyRepair: false, dailyMax: daily, nearMax: near, farMax: far, stoneMax: stone, notes: "", updatedAt: now }));
   const customers = customerSeed(materials);
   const byName = new Map(customers.map((item) => [item.name, item]));
   const orderRows = [["Durable Kempas", 8], ["Durable Senai", 8], ["Top Mix JB City", 4], ["Top Mix Kota Puteri", 3], ["Zhin Heng Saleng", 2, "", true], ["IPS Precast", 2], ["Infraway Kong Kong", 2]];
@@ -203,7 +203,7 @@ export function ensureState(raw) {
     const capabilities = shouldCorrectGeneratedV7Profiles ? legacyProfiles(truck) : normaliseProfiles(truck.capabilities, legacyProfiles(truck)); const repairCapacity = { near: number(truck.repairCapacity?.near), far: number(truck.repairCapacity?.far), stone: number(truck.repairCapacity?.stone) };
     const active = normalise(truck.status) === "scheduled repair" && profileTotal(repairCapacity) ? [{ ...repairCapacity, id: "repair" }] : normalise(truck.status) === "scheduled repair" ? [] : capabilities;
     const maximum = Math.max(0, ...active.map(profileTotal)); const fallbackComfort = maximum >= 5 ? 4 : Math.min(3, maximum);
-    return { ...truck, prefix: truck.prefix || "", number: truck.number || truck.registration || "", status: truck.status || "Available", driverAvailability: truck.driverAvailability === "No driver" ? "No driver" : "Driver available", statusReason: truck.statusReason || "", capabilityModel: "sand-v2", capabilities, comfortableLoads: Math.min(maximum || 1, Math.max(1, number(truck.comfortableLoads) || fallbackComfort)), repairCapacity, repairTime: truck.repairTime === "Afternoon" ? "Afternoon" : "Morning", earlyRepair: Boolean(truck.earlyRepair), dailyMax: maximum, nearMax: Math.max(0, ...active.map((profile) => profile.near)), farMax: Math.max(0, ...active.map((profile) => profile.far)), stoneMax: Math.max(0, ...active.map((profile) => profile.stone)), notes: truck.notes || "", updatedAt: truck.updatedAt || new Date().toISOString() };
+    return { ...truck, prefix: truck.prefix || "", number: truck.number || truck.registration || "", frontTippingDirection: truck.frontTippingDirection ?? initialTippingDirection(truck), status: truck.status || "Available", driverAvailability: truck.driverAvailability === "No driver" ? "No driver" : "Driver available", statusReason: truck.statusReason || "", capabilityModel: "sand-v2", capabilities, comfortableLoads: Math.min(maximum || 1, Math.max(1, number(truck.comfortableLoads) || fallbackComfort)), repairCapacity, repairTime: truck.repairTime === "Afternoon" ? "Afternoon" : "Morning", earlyRepair: Boolean(truck.earlyRepair), dailyMax: maximum, nearMax: Math.max(0, ...active.map((profile) => profile.near)), farMax: Math.max(0, ...active.map((profile) => profile.far)), stoneMax: Math.max(0, ...active.map((profile) => profile.stone)), notes: truck.notes || "", updatedAt: truck.updatedAt || new Date().toISOString() };
   });
   state.drivers = state.drivers.filter((driver) => String(driver?.name || "").trim()).map((driver) => ({ id: driver.id || uid("driver"), name: String(driver.name).trim(), phone: driver.phone || "", notes: driver.notes || "", active: driver.active !== false, defaultTruckId: state.trucks.some((truck) => truck.id === driver.defaultTruckId) ? driver.defaultTruckId : "", sequence: number(driver.sequence) || 0, updatedAt: driver.updatedAt || new Date().toISOString() }));
   state.dailyDriverAssignments = state.dailyDriverAssignments.filter((entry) => entry?.date && state.trucks.some((truck) => truck.id === entry.truckId) && (!entry.driverId || state.drivers.some((driver) => driver.id === entry.driverId))).map((entry) => ({ id: entry.id || uid("daily-driver"), date: entry.date, truckId: entry.truckId, driverId: entry.driverId || "", updatedAt: entry.updatedAt || new Date().toISOString() }));
@@ -219,13 +219,13 @@ export function ensureState(raw) {
     let materialIds = Array.isArray(customer.materialIds) ? customer.materialIds.filter((id) => materialById(state, id)) : [];
     if (!materialIds.length && Array.isArray(customer.accepted)) materialIds = customer.accepted.map((item) => findLegacyMaterial(item)).filter(Boolean);
     const materialRules = Array.isArray(customer.materialRules) && customer.materialRules.length ? customer.materialRules.map((rule, index) => ({ id: rule.id || `${customer.id}-rule-${index + 1}`, materialName: rule.materialName || "", sourceMode: rule.sourceMode === "Any" ? "Any" : "Specific", sourceIds: Array.isArray(rule.sourceIds) ? rule.sourceIds.filter((id) => sourceById(state, id)) : [] })).filter((rule) => rule.materialName) : materialIds.reduce((rules, materialId) => { const material = materialById(state, materialId); if (!material) return rules; const existing = rules.find((rule) => normalise(rule.materialName) === normalise(material.name)); if (existing) existing.sourceIds.push(material.sourceId); else rules.push({ id: `${customer.id}-rule-${rules.length + 1}`, materialName: material.name, sourceMode: "Specific", sourceIds: [material.sourceId] }); return rules; }, []);
-    const normalized = { ...customer, kind: customer.kind || "Sand", defaultZone: customer.defaultZone || "Near", materialRules: materialRules.map((rule) => ({ ...rule, sourceIds: [...new Set(rule.sourceIds)] })), marginPerLoad: number(customer.marginPerLoad), notes: customer.notes || "" };
+    const normalized = { ...customer, requiredTippingDirection: customer.requiredTippingDirection ?? (/yong\s*seng/i.test(customer.name||"")?"left":""), kind: customer.kind || "Sand", defaultZone: customer.defaultZone || "Near", materialRules: materialRules.map((rule) => ({ ...rule, sourceIds: [...new Set(rule.sourceIds)] })), marginPerLoad: number(customer.marginPerLoad), notes: customer.notes || "" };
     return { ...normalized, materialIds: customerAllowedMaterialIds(state, normalized) };
   });
   const orderSequenceByDate = new Map();
   state.orders = state.orders.map((order) => {
     const target = state.customers.find((item) => item.id === order.customerId);
-    const allowed = customerAllowedMaterialIds(state, target); const savedMaterialId = order.materialId || findLegacyMaterial(order, target?.materialIds); const materialOverride = typeof order.materialOverride === "boolean" ? order.materialOverride : Boolean(savedMaterialId && savedMaterialId !== defaultCustomerMaterialId(state, target)); const materialId = materialOverride && allowed.includes(savedMaterialId) ? savedMaterialId : defaultCustomerMaterialId(state, target);
+    const allowed = customerAllowedMaterialIds(state, target); const savedMaterialId = order.materialId || findLegacyMaterial(order, target?.materialIds); const materialOverride = typeof order.materialOverride === "boolean" ? order.materialOverride : Boolean(savedMaterialId && savedMaterialId !== defaultCustomerMaterialId(state, target)); const materialId = savedMaterialId || defaultCustomerMaterialId(state, target);
     const nextSequence = (orderSequenceByDate.get(order.date) || 0) + 1; orderSequenceByDate.set(order.date, nextSequence);
     return makeOrderFromMaterial({ ...order, sequence: number(order.sequence) || nextSequence, materialId, materialOverride, deliveryWindow: order.deliveryWindow || "" }, state);
   });
@@ -310,6 +310,12 @@ function assignmentFromJob(job, truckId) { return { id: uid("assignment"), date:
 // Manual dispatch is deliberately permissive. The dispatcher may have a
 // special operational reason to place a load beyond a saved route profile;
 // the board shows the resulting totals instead of silently changing a plan.
+function initialTippingDirection(truck){
+ const plate=String(truck.number||truck.registration||"").replace(/\s/g,"");
+ if(["4460","6307"].includes(plate))return "right";
+ if(["1867","3772","5274","7914","7962","9465"].includes(plate))return "left";
+ return "";
+}
 export function unloadingCompatible(state,truck,order){
  if(!truck||!order)return false;
  const customer=state.customers.find(c=>c.id===order.customerId);
