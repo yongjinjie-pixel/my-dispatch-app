@@ -493,7 +493,14 @@ export function previewDispatch(state,date){
  const working={...state,trucks:state.trucks.map(t=>({...t,status:effectiveDailyTruckStatus(state,t,date).status}))};
  const result=buildDispatch(working,date,existing);
  const ids=new Set(existing.map(a=>a.id));
- const additions=result.assignments.filter(a=>!ids.has(a.id)).map(a=>({...a,driverId:driverIdForTruckOnDate(state,a.truckId,date)}));
+ const occupied=new Map();
+ for(const a of existing){if(!occupied.has(a.truckId))occupied.set(a.truckId,new Set());occupied.get(a.truckId).add(number(a.tripNumber));}
+ const additions=result.assignments.filter(a=>!ids.has(a.id)).map(a=>{
+   if(!occupied.has(a.truckId))occupied.set(a.truckId,new Set());
+   const slots=occupied.get(a.truckId);let tripNumber=1;while(slots.has(tripNumber))tripNumber++;
+   slots.add(tripNumber);
+   return {...a,tripNumber,driverId:driverIdForTruckOnDate(state,a.truckId,date)};
+ });
  const assignments=[...existing,...additions];
  const sources=recommendSandpitSources(state,date,assignments);
  return {additions,assignments,unresolved:result.unresolved,sources};
