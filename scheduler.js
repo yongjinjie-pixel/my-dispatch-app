@@ -640,3 +640,42 @@ export function makeWhatsAppMessage(state, date) {
   return message.replace(/\n{3,}/g, "\n\n").trim();
 }
 export function loadScore(state, truckId, date) { const historical = previousCounts(state, truckId, date); const planned = dayCounts(state.assignments.filter((item) => item.date === date), truckId); return { historical: historical.total, planned: planned.total, far: historical.far, stone: historical.stone, quarry: previousSourceWork(state, truckId, date, "Quarry"), total: historical.total + planned.total }; }
+
+
+/** Daily rotation evidence: plans and actual work are deliberately separate.
+ * Missing history is unknown, not a quarry day or a day off. */
+export function rotationHistory(state, truckId, date) {
+  const start = date.slice(0, 7) + "-01";
+  const days = new Map();
+  const day = d => {
+    if (!d || d < start || d >= date) return null;
+    if (!days.has(d)) days.set(d, { sandPlan:false, quarryPlan:false, sandActual:false, quarryActual:false, otherActual:false, skipped:false });
+    return days.get(d);
+  };
+  for (const e of state.sandpitEntries || []) if (e.truckId === truckId) { const d=day(e.date); if(d) d.sandPlan=true; }
+  for (const e of [...(state.quarryOnlyEntries || []), ...(state.dailyTruckStatuses || []).filter(e=>normalise(e.status)==="quarry only")]) if(e.truckId===truckId){const d=day(e.date);if(d)d.quarryPlan=true;}
+  const actual=(e,materialId,sourceId)=>{
+    if(e.truckId!==truckId)return;
+    const d=day(e.date);if(!d)return;
+    const type=sourceById(state,sourceId || materialById(state,materialId)?.sourceId)?.type;
+    if(type==="Sandpit")d.sandActual=true;else if(type==="Quarry")d.quarryActual=true;else d.otherActual=true;
+  };
+  for(const e of state.tripLogs || []) if(e.truckId===truckId){
+    if(["completed","changed"].includes(normalise(e.status)))actual(e,e.actualMaterialId);
+    else if(normalise(e.status)==="skipped"){const d=day(e.date);if(d)d.skipped=true;}
+  }
+  for(const e of state.extraTripLogs || [])if(number(e.loads)>0)actual(e,e.materialId);
+  for(const e of state.quarryTripLogs || [])if(number(e.loads)>0)actual(e,e.materialId,e.sourceId);
+  const rows=[...days.entries()].map(([date,d])=>({date,...d}));
+  const sandDays=rows.filter(d=>d.sandActual).length;
+  const quarryDays=rows.filter(d=>d.quarryActual&&!d.sandActual&&!d.otherActual).length;
+  const sandOpportunities=rows.filter(d=>d.sandPlan||d.sandActual).length;
+  const quarryOpportunities=rows.filter(d=>!d.sandPlan&&!d.sandActual&&(d.quarryPlan||(d.quarryActual&&!d.otherActual))).length;
+  return {sandDays,quarryDays,sandOpportunities,quarryOpportunities,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.sandActual&&!d.quarryActual&&!d.otherActual).length, lastSandDate:rows.filter(d=>d.sandPlan||d.sandActual).map(d=>d.date).sort().pop()||"", rows};
+}
+export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
+  return trucks.filter(t=>["available","active"].includes(normalise(effectiveDailyTruckStatus(state,t,date).status)) && !(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===t.id) && activeProfiles(t).some(p=>p.near>0||p.far>0)).map(t=>{
+    const h=rotationHistory(state,t.id,date), total=h.sandOpportunities+h.quarryOpportunities;
+    return {truckId:t.id,...h,ratio:total?h.sandOpportunities/total:null};
+  }).sort((a,b)=>(a.ratio??0.5)-(b.ratio??0.5)||a.lastSandDate.localeCompare(b.lastSandDate)||a.truckId.localeCompare(b.truckId));
+}
