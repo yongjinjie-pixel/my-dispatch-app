@@ -674,11 +674,11 @@ export function rotationHistory(state, truckId, date) {
   const quarryDays=rows.filter(d=>d.quarryActual&&!d.sandActual&&!d.otherActual).length;
   const sandOpportunities=rows.filter(d=>d.sandPlan||d.sandActual).length;
   const quarryOpportunities=rows.filter(d=>!d.sandPlan&&!d.sandActual&&(d.quarryPlan||(d.quarryActual&&!d.otherActual))).length;
-  return {sandDays,quarryDays,sandOpportunities,quarryOpportunities,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.sandActual&&!d.quarryActual&&!d.otherActual).length, lastSandDate:rows.filter(d=>d.sandPlan||d.sandActual).map(d=>d.date).sort().pop()||"", rows};
+  return {sandDays,quarryDays,sandOpportunities,quarryOpportunities,unconfirmedDays:rows.filter(d=>(d.sandPlan||d.quarryPlan)&&!d.sandActual&&!d.quarryActual&&!d.otherActual).length, lastSandDate:rows.filter(d=>d.sandActual).map(d=>d.date).sort().pop()||"", rows};
 }
 export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
   return trucks.filter(t=>["available","active"].includes(normalise(effectiveDailyTruckStatus(state,t,date).status)) && !(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===t.id) && activeProfiles(t).some(p=>p.near>0||p.far>0)).map(t=>{
-    const h=rotationHistory(state,t.id,date), total=h.sandOpportunities+h.quarryOpportunities;
-    return {truckId:t.id,...h,ratio:total?h.sandOpportunities/total:null};
+    const h=rotationHistory(state,t.id,date), total=h.sandDays+h.quarryDays;
+    return {truckId:t.id,...h,ratio:total?h.sandDays/total:null};
   }).sort((a,b)=>(a.ratio??0.5)-(b.ratio??0.5)||a.lastSandDate.localeCompare(b.lastSandDate)||a.truckId.localeCompare(b.truckId));
 }
