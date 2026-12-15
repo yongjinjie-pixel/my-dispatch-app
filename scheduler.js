@@ -233,7 +233,7 @@ export function ensureState(raw) {
   state.tripLogs = state.tripLogs.map((log) => {
     const assignment = state.assignments.find((item) => item.id === log.assignmentId); const actualCustomerId = state.customers.some((item) => item.id === log.actualCustomerId) ? log.actualCustomerId : (assignment?.customerId || log.plannedCustomerId || "");
     const actualCustomer = state.customers.find((item) => item.id === actualCustomerId); const allowed = actualCustomer ? customerAllowedMaterialIds(state, actualCustomer) : [];
-    const actualMaterialId = allowed.includes(log.actualMaterialId) ? log.actualMaterialId : (allowed.includes(assignment?.materialId) ? assignment.materialId : defaultCustomerMaterialId(state, actualCustomer));
+    const actualMaterialId = log.actualMaterialId || assignment?.materialId || defaultCustomerMaterialId(state, actualCustomer);
     return { ...log, actualCustomerId, actualMaterialId, driverId: driverById(state, log.driverId)?.id || assignment?.driverId || driverIdForTruckOnDate(state, log.truckId, log.date), updatedAt: log.updatedAt || log.recordedAt || new Date().toISOString() };
   });
   state.extraTripLogs = state.extraTripLogs.filter((entry) => entry?.date && state.trucks.some((truck) => truck.id === entry.truckId) && state.customers.some((customer) => customer.id === entry.customerId)).map((entry) => {
