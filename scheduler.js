@@ -719,6 +719,7 @@ export function sandpitRotationSuggestions(state,date,trucks=state.trucks) {
 // Preview only: source recommendations never rewrite saved orders or assignments.
 export function recommendSandpitSources(state,date,assignments=state.assignments){
  const groups=new Map(), warnings=[];
+ const registered=new Set(activePeriodPermits(state,date).filter(p=>p.sourceId==='src-gsl').map(p=>p.truckId));
  const manual=new Map();for(const e of state.sandpitEntries||[]){if(e.date!==date)continue;if(!manual.has(e.truckId))manual.set(e.truckId,new Set());manual.get(e.truckId).add(e.sourceId);}
  const existingIds=new Set((state.assignments||[]).map(a=>a.id));
  for(const a of assignments.filter(a=>a.date===date&&normalise(a.status)!=="skipped")){
@@ -734,11 +735,12 @@ export function recommendSandpitSources(state,date,assignments=state.assignments
  }
  const trucks=[];
  for(const [truckId,jobs] of groups){
-  const n=jobs.length, preferGsl=n<=2, chosen=jobs.map(({a,choices})=>choices.find(m=>m.sourceId===(preferGsl?"src-gsl":"src-ml"))||choices[0]);
+  const n=jobs.length, preferGsl=registered.has(truckId)&&n<=3, chosen=jobs.map(({a,choices})=>choices.find(m=>m.sourceId===(preferGsl?"src-gsl":"src-ml"))||choices[0]);
   if(!preferGsl&&!chosen.some(m=>m.sourceId==="src-gsl")){
    const i=jobs.findIndex(j=>j.choices.some(m=>m.sourceId==="src-gsl"));if(i>=0)chosen[i]=jobs[i].choices.find(m=>m.sourceId==="src-gsl");
   }
   const gsl=chosen.filter(m=>m.sourceId==="src-gsl").length,ml=chosen.length-gsl;
+  if(gsl&&!ml&&!registered.has(truckId))warnings.push({truckId,reason:"GSL-only coverage unverified: review permit before publishing"});
   if(!gsl)warnings.push({truckId,reason:"GSL not compatible with today's orders"});
   trucks.push({truckId,gsl,ml,mlPermit:ml>0||manual.get(truckId)?.has("src-ml")?1:0,entries:[...(ml?["src-ml"]:[]),...(gsl?["src-gsl"]:[])],recommendations:jobs.map((j,i)=>({assignmentId:j.a.id,materialId:chosen[i].id,sourceId:chosen[i].sourceId}))});
  }
