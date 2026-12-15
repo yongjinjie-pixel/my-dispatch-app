@@ -493,6 +493,12 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
   for (const job of jobs) {
     const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next); });
     if (sourceType === "Quarry") { const quarryOnly = candidates.filter((truck) => normalise(truck.status) === "quarry only"); if (quarryOnly.length) candidates = quarryOnly; }
+    if (sourceType === "Sandpit") {
+      const grouped=new Set((state.sandpitEntries||[]).filter(e=>e.date===date).map(e=>e.truckId));
+      for(const a of created)if(normalise(a.status)!=="skipped"&&sourceTypeFor(state,a)==="Sandpit")grouped.add(a.truckId);
+      const existingGroup=candidates.filter(t=>grouped.has(t.id));
+      if(existingGroup.length)candidates=existingGroup;
+    }
     if (zone === "far") { const unusedForFar = candidates.filter((truck) => dayCounts(created, truck.id).far === 0); if (unusedForFar.length) candidates = unusedForFar; }
     if (!candidates.length) { unresolved.push({ ...job, reason: `No available truck capability for ${job.zone}` }); continue; }
     const winner = candidates.map((truck) => ({ truck, score: candidateScore(state, truck, dayCounts(created, truck.id), job, date) + (sourceType==='Sandpit' ? (rotation.get(truck.id)??trucks.length)*40 : 0) })).sort((a, b) => a.score - b.score || rotationTieRank(state.trucks,date,a.truck.id)-rotationTieRank(state.trucks,date,b.truck.id))[0].truck;
