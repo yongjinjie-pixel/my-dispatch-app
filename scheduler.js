@@ -487,17 +487,20 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
   const makeUps = state.makeUps.map((item) => item.status !== "Pending" ? item : (numbered.some((assignment) => assignment.truckId === item.truckId && assignment.customerId === item.customerId) ? { ...item, status: "Scheduled", scheduledFor: date } : item));
   return { assignments: numbered, unresolved, makeUps };
 }
-export function applyDispatch(state, date) {
-  const locked = state.assignments.filter((item) => item.date === date && (item.status !== "Planned" || state.tripLogs.some((log) => log.assignmentId === item.id)));
-  const sourceJobs = jobsForDate(state, date, locked, (item) => sourceTypeFor(state, item) === "Sandpit" && ["near", "far"].includes(zoneKey(item.zone)));
-  const period = pickPeriodPermitJobs(state, date, locked, sourceJobs);
-  const dailyJobs = sourceJobs.filter((job) => !period.selectedKeys.has(sandJobKey(job)));
-  const permits = buildSandpitPermitAssignments(state, date, [...locked, ...period.assignments], dailyJobs, period);
-  const permitTruckIds = new Set([...permits.permitTruckIds, ...period.permits.map((permit) => permit.truckId)]);
-  const result = buildDispatch(state, date, [...locked, ...period.assignments, ...permits.assignments], { permitTruckIds });
-  const plan = sandpitPermitPlanForJobs(state, date, dailyJobs, period);
-  const assigned = result.assignments.map((assignment) => ({ ...assignment, driverId: assignment.driverId || driverIdForTruckOnDate(state, assignment.truckId, date) }));
-  return { ...state, assignments: [...state.assignments.filter((item) => item.date !== date), ...assigned], makeUps: result.makeUps, lastAllocation: { date, unresolved: result.unresolved, permitPlan: plan, permitWarnings: [...period.warnings, ...permits.warnings], createdAt: new Date().toISOString() }, updatedAt: new Date().toISOString() };
+// Non-destructive candidate: fill missing deliveries before recommending pit entries.
+export function previewDispatch(state,date){
+ const existing=state.assignments.filter(a=>a.date===date);
+ const working={...state,trucks:state.trucks.map(t=>({...t,status:effectiveDailyTruckStatus(state,t,date).status}))};
+ const result=buildDispatch(working,date,existing);
+ const ids=new Set(existing.map(a=>a.id));
+ const additions=result.assignments.filter(a=>!ids.has(a.id)).map(a=>({...a,driverId:driverIdForTruckOnDate(state,a.truckId,date)}));
+ const assignments=[...existing,...additions];
+ const sources=recommendSandpitSources(state,date,assignments);
+ return {additions,assignments,unresolved:result.unresolved,sources};
+}
+export function applyDispatch(state,date){
+ const result=previewDispatch(state,date);
+ return {...state,assignments:[...state.assignments,...result.additions],lastAllocation:{date,unresolved:result.unresolved,sourcePreview:result.sources,createdAt:new Date().toISOString()},updatedAt:new Date().toISOString()};
 }
 export function assignmentSummary(state, assignment) { return { customerName: normalise(assignment.kind) === "quarry" ? `Quarry ${sourceById(state, assignment.sourceId)?.name || "request"}` : (state.customers.find((item) => item.id === assignment.customerId)?.name || "Unknown customer"), truckNo: truckLabel(state.trucks.find((item) => item.id === assignment.truckId)) }; }
 export function recordActualTrip(state, assignmentId, { actualCustomerId, actualMaterialId, status, remark }) {
