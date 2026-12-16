@@ -870,14 +870,13 @@ export function dailyCapacityEvidence(state,from,to){
   // A deviation without verified capacity causation is not negative capacity evidence.
   if(!d.unknown&&!d.external&&!d.otherDeviation){g.eligibleDays++;if(d.matched===d.planned)g.eligibleSuccess++;}
  }
- return [...groups.values()].map(g=>({...g,observedMatchRate:g.eligibleDays?g.eligibleSuccess/g.eligibleDays:null}));
+ return [...groups.values()].map(g=>({...g,observedMatchRate:null}));
 }
 
  // Conservative evidence classification; unknown deviations are not proof of incapacity.
 export function capacityEvidenceSignal(row){
- if(!row||row.eligibleDays<10)return {level:"insufficient",penalty:0};
- const rate=row.eligibleSuccess/row.eligibleDays;
- if(rate>=0.9)return {level:"consistent",penalty:0};
- if(rate<0.7)return {level:"review",penalty:0};
- return {level:"mixed",penalty:0};
+ const confirmed=Number(row?.eligibleSuccess)||0;
+ // Positive-only evidence cannot estimate a success probability.
+ // Demand scarcity and unverified deviations never reduce capacity.
+ return {level:confirmed>=10?"repeated confirmation":confirmed>0?"observed completion":"insufficient evidence",penalty:0};
 }
