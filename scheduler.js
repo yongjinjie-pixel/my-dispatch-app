@@ -817,3 +817,26 @@ export function dispatchRealityReport(state,from,to){
  }
  return [...rows.values()].map(r=>({...r,confirmed:r.planned-r.unconfirmed,completionRate:r.planned-r.unconfirmed?r.completed/(r.planned-r.unconfirmed):null}));
 }
+
+export function dispatchDeviationProfiles(state,from,to){
+ const logs=new Map((state.tripLogs||[]).map(l=>[l.assignmentId,l]));
+ const groups={vehicle:new Map(),driver:new Map(),customer:new Map(),route:new Map()};
+ const reasons=["Customer cancelled","Truck breakdown","Driver absent","Customer not ready","Material changed","Source changed","Other"];
+ for(const a of state.assignments||[]){
+  if(a.date<from||a.date>to||a.quarryRequestId)continue;
+  const l=logs.get(a.id),status=normalise(l?.status);
+  const confirmed=["completed","changed","skipped"].includes(status);
+  const changed=status==="changed"||Boolean(l?.actualCustomerId&&l.actualCustomerId!==a.customerId)||Boolean(l?.actualMaterialId&&l.actualMaterialId!==a.materialId);
+  const reason=reasons.find(x=>l?.remark===x||l?.remark?.startsWith(x+" — "))||"Unknown";
+  const driver=l?.driverId||a.driverId;
+  for(const [type,id] of [["vehicle",a.truckId],["driver",driver],["customer",a.customerId],["route",zoneKey(a.zone)]]){
+   if(!id)continue;
+   const map=groups[type];if(!map.has(id))map.set(id,{id,planned:0,matched:0,changed:0,skipped:0,unconfirmed:0,external:0,reasons:{},vehicles:new Set(),drivers:new Set(),days:new Set()});
+   const row=map.get(id);row.planned++;row.days.add(a.date);if(a.truckId)row.vehicles.add(a.truckId);if(driver)row.drivers.add(driver);
+   if(!confirmed){row.unconfirmed++;continue;}
+   if(status==="skipped")row.skipped++;else if(changed)row.changed++;else row.matched++;
+   if(status==="skipped"||changed){row.reasons[reason]=(row.reasons[reason]||0)+1;if(["Customer cancelled","Customer not ready"].includes(reason))row.external++;}
+  }
+ }
+ return Object.fromEntries(Object.entries(groups).map(([type,map])=>[type,[...map.values()].map(r=>({...r,vehicles:[...r.vehicles],drivers:[...r.drivers],days:r.days.size,confirmed:r.planned-r.unconfirmed}))]));
+}
