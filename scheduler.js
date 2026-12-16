@@ -537,6 +537,8 @@ function mixedRouteTier(state,truck,job,created,next){
  const older=normalise(truck.frontTippingDirection||initialTippingDirection(truck))==="right";
  if(!next.stone||!next.near)return 0;
  if(next.near<(older?3:4))return 0;
+ // Older fallback requires stone delivery before sand loading; never append stone after locked sand trips.
+ if(older&&zoneKey(job.zone)==="stone"&&created.some(a=>a.truckId===truck.id&&normalise(a.status)!=="skipped"&&zoneKey(a.zone)==="near"))return Infinity;
  const stones=[...created.filter(a=>a.truckId===truck.id&&normalise(a.status)!=="skipped"&&zoneKey(a.zone)==="stone"),...(zoneKey(job.zone)==="stone"?[job]:[])];
  const nearby=stones.length===next.stone&&stones.every(a=>{
   const order=state.orders.find(o=>o.id===(a.orderId||a.id))||a;
