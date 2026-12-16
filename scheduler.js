@@ -83,14 +83,14 @@ export function materialLabel(state, materialId) { const material = materialById
 export function materialFields(state, materialId) { const material = materialById(state, materialId); const source = material && sourceById(state, material.sourceId); return { materialId: material?.id || "", sourceId: source?.id || "", source: source?.name || "", product: material?.name || "", productLabel: material ? `${material.name} ${sourceShort(source?.name)}` : "" }; }
 export function activeProfiles(truck) {
   if (normalise(truck?.status) === "scheduled repair") { const repair = { id: "repair", ...(truck.repairCapacity || {}) }; return profileTotal(repair) ? [{ ...repair, near: number(repair.near), far: number(repair.far), stone: number(repair.stone) }] : []; }
-  const profiles=normaliseProfiles(truck?.capabilities, legacyProfiles(truck || {}));
-  // Explicit per-vehicle restrictions and repair profiles remain authoritative.
-  // Upgrade only the exact legacy 4460 profile, not arbitrary custom profiles.
   const plate=String(truck?.number||truck?.registration||"").replace(/\s/g,"");
-  const signature=profiles.map(p=>[p.near,p.far,p.stone].join("/")).sort().join("|");
-  if(plate==="4460" && normalise(truck.frontTippingDirection||initialTippingDirection(truck))==="right" && signature==="1/1/1|2/0/1|2/1/0|3/0/0")
-    return [...profiles,{id:"cap-conditional-stone",near:3,far:0,stone:1}];
-  return profiles;
+  // Latest operator-confirmed capacity for both older trucks.
+  if(["4460","6307"].includes(plate))return [
+    {id:"cap-near",near:4,far:0,stone:0},
+    {id:"cap-far",near:2,far:1,stone:0},
+    {id:"cap-conditional-stone",near:3,far:0,stone:1}
+  ];
+  return normaliseProfiles(truck?.capabilities, legacyProfiles(truck || {}));
 }
 export function maximumTruckTrips(truck) { return Math.max(0, ...activeProfiles(truck).map(profileTotal)); }
 export function comfortableTruckTrips(truck) {
