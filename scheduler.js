@@ -525,6 +525,19 @@ function residualSandPair(state,date,jobs,trucks,locked,options){
  }
  return null;
 }
+// Unknown stone proximity is not evidence of a compatible extended route.
+function mixedRouteTier(state,truck,job,created,next){
+ const older=normalise(truck.frontTippingDirection||initialTippingDirection(truck))==="right";
+ if(!next.stone||!next.near)return 0;
+ if(next.near<(older?3:4))return 0;
+ const stones=[...created.filter(a=>a.truckId===truck.id&&normalise(a.status)!=="skipped"&&zoneKey(a.zone)==="stone"),...(zoneKey(job.zone)==="stone"?[job]:[])];
+ const nearby=stones.length===next.stone&&stones.every(a=>{
+  const order=state.orders.find(o=>o.id===(a.orderId||a.id))||a;
+  const customer=state.customers.find(c=>c.id===a.customerId);
+  return (order.stoneNearSandpit??customer?.stoneNearSandpit)===true;
+ });
+ return nearby?(older?2:1):Infinity;
+}
 export function buildDispatch(state, date, lockedAssignments = [], options = {}) {
   const jobs = jobsForDate(state, date, lockedAssignments);
   const priority = (job) => job.early ? 0 : zoneKey(job.zone) === "far" ? 1 : zoneKey(job.zone) === "stone" ? 2 : 3; jobs.sort((a, b) => priority(a) - priority(b) || a.customerId.localeCompare(b.customerId));
@@ -533,7 +546,9 @@ export function buildDispatch(state, date, lockedAssignments = [], options = {})
   if(residual)for(const job of residual.jobs)created.push(assignmentFromJob(jobForPermitSource(state,job,"src-gsl"),residual.truckId));
   for (const job of jobs) {
     if(residual?.jobs.includes(job))continue;
-    const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (!unloadingCompatible(state,truck,job)) return false; if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next); });
+    const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (!unloadingCompatible(state,truck,job)) return false; if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next)&&Number.isFinite(mixedRouteTier(state,truck,job,created,next)); });
+    const tier=t=>{const c=dayCounts(created,t.id);return mixedRouteTier(state,t,job,created,{...c,total:c.total+1,[zone]:c[zone]+1});};
+    if(candidates.length){const best=Math.min(...candidates.map(tier));candidates=candidates.filter(t=>tier(t)===best);}
     if (sourceType === "Quarry") { const quarryOnly = candidates.filter((truck) => normalise(truck.status) === "quarry only"); if (quarryOnly.length) candidates = quarryOnly; }
     if (sourceType === "Sandpit") {
       const other=candidates.filter(t=>t.id!==residual?.truckId);
