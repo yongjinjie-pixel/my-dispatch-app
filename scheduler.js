@@ -253,7 +253,16 @@ export function ensureState(raw) {
 }
 
 function dayCounts(assignments, truckId) { const counts = { total: 0, near: 0, far: 0, stone: 0 }; assignments.filter((item) => item.truckId === truckId).forEach((item) => { counts.total += 1; if (normalise(item.kind) !== "quarry") counts[zoneKey(item.zone)] += 1; }); return counts; }
-function profileFits(truck, counts) { return activeProfiles(truck).some((profile) => counts.near <= profile.near && counts.far <= profile.far && counts.stone <= profile.stone && counts.total <= profileTotal(profile)); }
+function profileFits(truck, counts) {
+ const direction=normalise(truck.frontTippingDirection||initialTippingDirection(truck));
+ const older=direction==="right", newer=direction==="left";
+ if(older||newer){
+  if(counts.far>1||counts.near>4)return false;
+  if(counts.far&&(counts.near>(older?2:3)||counts.stone>0))return false;
+  if(counts.near&&counts.stone&&(counts.stone>1||counts.near>(older?3:4)))return false;
+ }
+ return activeProfiles(truck).some(profile=>counts.near<=profile.near&&counts.far<=profile.far&&counts.stone<=profile.stone&&counts.total<=profileTotal(profile));
+}
 function actualWorkHistory(state,date) {
   const from=new Date(date+"T00:00:00Z");from.setUTCDate(from.getUTCDate()-30);const start=from.toISOString().slice(0,10);
   const within=x=>x.date>=start&&x.date<date;
