@@ -867,7 +867,8 @@ export function dailyCapacityEvidence(state,from,to){
   if(d.otherDeviation)g.otherDeviationDays++;
   if(!d.unknown&&d.matched===d.planned)g.fullyMatched++;
   if(!d.unknown&&d.delivered===d.planned)g.fullyDelivered++;
-  if(!d.unknown&&!d.external){g.eligibleDays++;if(d.matched===d.planned)g.eligibleSuccess++;}
+  // A deviation without verified capacity causation is not negative capacity evidence.
+  if(!d.unknown&&!d.external&&!d.otherDeviation){g.eligibleDays++;if(d.matched===d.planned)g.eligibleSuccess++;}
  }
  return [...groups.values()].map(g=>({...g,observedMatchRate:g.eligibleDays?g.eligibleSuccess/g.eligibleDays:null}));
 }
