@@ -790,3 +790,30 @@ export function recommendSandpitSources(state,date,assignments=state.assignments
  }
  return {trucks,mlDailyPermits:trucks.reduce((n,t)=>n+t.mlPermit,0),warnings};
 }
+
+ // Read-only historical evidence: missing logs are not failed trips.
+export function dispatchRealityReport(state,from,to){
+ const logs=new Map((state.tripLogs||[]).map(l=>[l.assignmentId,l]));
+ const rows=new Map();
+ const reasons=["Customer cancelled","Truck breakdown","Driver absent","Customer not ready","Material changed","Source changed","Other"];
+ for(const a of state.assignments||[]){
+  if(a.date<from||a.date>to||a.quarryRequestId)continue;
+  const l=logs.get(a.id), key=a.truckId;
+  if(!rows.has(key))rows.set(key,{truckId:key,planned:0,completed:0,matched:0,changed:0,skipped:0,unconfirmed:0,extra:0,reasons:{},days:{}});
+  const r=rows.get(key), d=r.days[a.date]||={planned:0,completed:0,extra:0,near:0,far:0,stone:0};
+  r.planned++;d.planned++;
+  const status=normalise(l?.status);
+  if(!l||!["completed","changed","skipped"].includes(status)){r.unconfirmed++;continue;}
+  const delivered=status!=="skipped";
+  if(delivered){r.completed++;d.completed++;const zone=zoneKey(state.customers.find(c=>c.id===l.actualCustomerId)?.defaultZone||a.zone);if(["near","far","stone"].includes(zone))d[zone]++;}
+  const changed=status==="changed"||(l.actualCustomerId&&l.actualCustomerId!==a.customerId)||(l.actualMaterialId&&l.actualMaterialId!==a.materialId);
+  if(!delivered)r.skipped++;else if(changed)r.changed++;else r.matched++;
+  if(!delivered||changed){const reason=reasons.find(x=>l.remark===x||l.remark?.startsWith(x+" — "))||"Unknown";r.reasons[reason]=(r.reasons[reason]||0)+1;}
+ }
+ for(const l of state.extraTripLogs||[]){
+  if(l.date<from||l.date>to||number(l.loads)<=0)continue;
+  if(!rows.has(l.truckId))rows.set(l.truckId,{truckId:l.truckId,planned:0,completed:0,matched:0,changed:0,skipped:0,unconfirmed:0,extra:0,reasons:{},days:{}});
+  const r=rows.get(l.truckId),d=r.days[l.date]||={planned:0,completed:0,extra:0,near:0,far:0,stone:0};r.extra+=number(l.loads);d.extra+=number(l.loads);
+ }
+ return [...rows.values()].map(r=>({...r,confirmed:r.planned-r.unconfirmed,completionRate:r.planned-r.unconfirmed?r.completed/(r.planned-r.unconfirmed):null}));
+}
