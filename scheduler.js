@@ -257,7 +257,7 @@ function profileFits(truck, counts) {
  const direction=normalise(truck.frontTippingDirection||initialTippingDirection(truck));
  const older=direction==="right", newer=direction==="left";
  if(older||newer){
-  if(counts.far>1||counts.near>4)return false;
+  if(counts.far>1||counts.near>(older?4:5))return false;
   if(counts.far&&(counts.near>(older?2:3)||counts.stone>0))return false;
   if(counts.near&&counts.stone&&(counts.stone>1||counts.near>(older?3:4)))return false;
  }
