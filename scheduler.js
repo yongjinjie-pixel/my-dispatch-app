@@ -871,3 +871,12 @@ export function dailyCapacityEvidence(state,from,to){
  }
  return [...groups.values()].map(g=>({...g,observedMatchRate:g.eligibleDays?g.eligibleSuccess/g.eligibleDays:null}));
 }
+
+ // Conservative evidence classification; unknown deviations are not proof of incapacity.
+export function capacityEvidenceSignal(row){
+ if(!row||row.eligibleDays<10)return {level:"insufficient",penalty:0};
+ const rate=row.eligibleSuccess/row.eligibleDays;
+ if(rate>=0.9)return {level:"consistent",penalty:0};
+ if(rate<0.7)return {level:"review",penalty:0};
+ return {level:"mixed",penalty:0};
+}
