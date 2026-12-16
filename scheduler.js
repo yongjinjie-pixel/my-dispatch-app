@@ -501,14 +501,34 @@ function buildSandpitPermitAssignments(state, date, lockedAssignments, suppliedJ
   return { assignments, permitTruckIds: new Set(groups.map((group) => group.truck.id)), warnings: [...new Set(warnings)], plan };
 }
 
+// Reserve a two-load residual for a registered older truck only when both
+// deliveries can use GSL and fit its actual capacity. Otherwise keep normal rotation.
+function residualSandPair(state,date,jobs,trucks,locked,options){
+ const sand=jobs.filter(j=>sourceTypeFor(state,j)==="Sandpit");
+ if(sand.length%3!==2||sand.some(j=>zoneKey(j.zone)!=="near"))return null;
+ const registered=new Set(activePeriodPermits(state,date).filter(p=>p.sourceId==="src-gsl").map(p=>p.truckId));
+ for(const t of trucks){
+  if(!registered.has(t.id)||t.frontTippingDirection!=="right"||normalise(t.status)!=="available"||locked.some(a=>a.truckId===t.id)|| (state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===t.id)|| (options.permitTruckIds?.size&&!options.permitTruckIds.has(t.id)))continue;
+  const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===t.id);
+  if((plan&&number(plan.near)<2)||!profileFits(t,{near:2,far:0,stone:0,total:2}))continue;
+  const pair=sand.filter(j=>!j.early&&unloadingCompatible(state,t,j)&&jobForPermitSource(state,j,"src-gsl")).slice(0,2);
+  if(pair.length===2)return {truckId:t.id,jobs:pair};
+ }
+ return null;
+}
 export function buildDispatch(state, date, lockedAssignments = [], options = {}) {
   const jobs = jobsForDate(state, date, lockedAssignments);
   const priority = (job) => job.early ? 0 : zoneKey(job.zone) === "far" ? 1 : zoneKey(job.zone) === "stone" ? 2 : 3; jobs.sort((a, b) => priority(a) - priority(b) || a.customerId.localeCompare(b.customerId));
   const trucks = state.trucks.filter(isDispatchable); const rotation=new Map(sandpitRotationSuggestions(state,date,trucks).map((h,i)=>[h.truckId,i])); const created = [...lockedAssignments]; const unresolved = [];
+  const residual=residualSandPair(state,date,jobs,trucks,lockedAssignments,options);
+  if(residual)for(const job of residual.jobs)created.push(assignmentFromJob(jobForPermitSource(state,job,"src-gsl"),residual.truckId));
   for (const job of jobs) {
+    if(residual?.jobs.includes(job))continue;
     const zone = zoneKey(job.zone); const sourceType = sourceTypeFor(state, job); let candidates = trucks.filter((truck) => { if (!unloadingCompatible(state,truck,job)) return false; if (sourceType !== "Quarry" && normalise(truck.status) === "quarry only") return false; if (sourceType === "Sandpit" && options.permitTruckIds?.size && !options.permitTruckIds.has(truck.id)) return false; if (job.early && normalise(truck.status) === "scheduled repair" && truck.earlyRepair) return false; const counts = dayCounts(created, truck.id); const next = { ...counts, total: counts.total + 1, [zone]: counts[zone] + 1 }; const plan=(state.dailyFleetPlans||[]).find(p=>p.date===date&&p.truckId===truck.id); if(plan&&(['near','far','stone'].some(k=>next[k]>number(plan[k]))||next.total>number(plan.near)+number(plan.far)+number(plan.stone)))return false; if(sourceType==='Sandpit'&&(state.quarryOnlyEntries||[]).some(e=>e.date===date&&e.truckId===truck.id))return false; return profileFits(truck, next); });
     if (sourceType === "Quarry") { const quarryOnly = candidates.filter((truck) => normalise(truck.status) === "quarry only"); if (quarryOnly.length) candidates = quarryOnly; }
     if (sourceType === "Sandpit") {
+      const other=candidates.filter(t=>t.id!==residual?.truckId);
+      if(other.length)candidates=other;
       const grouped=new Set((state.sandpitEntries||[]).filter(e=>e.date===date).map(e=>e.truckId));
       for(const a of created)if(normalise(a.status)!=="skipped"&&sourceTypeFor(state,a)==="Sandpit")grouped.add(a.truckId);
       const comfortable=candidates.filter(t=>{const c=dayCounts(created,t.id);return c.near+c.far<3&&c.total<comfortableTruckTrips(t);});
