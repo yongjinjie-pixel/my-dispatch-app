@@ -840,3 +840,34 @@ export function dispatchDeviationProfiles(state,from,to){
  }
  return Object.fromEntries(Object.entries(groups).map(([type,map])=>[type,[...map.values()].map(r=>({...r,vehicles:[...r.vehicles],drivers:[...r.drivers],days:r.days.size,confirmed:r.planned-r.unconfirmed}))]));
 }
+
+export function dailyCapacityEvidence(state,from,to){
+ const logs=new Map((state.tripLogs||[]).map(l=>[l.assignmentId,l]));
+ const days=new Map(), groups=new Map();
+ for(const a of state.assignments||[]){
+  if(a.date<from||a.date>to||a.quarryRequestId)continue;
+  const key=JSON.stringify([a.truckId,a.date]);
+  if(!days.has(key))days.set(key,{truckId:a.truckId,date:a.date,near:0,far:0,stone:0,planned:0,matched:0,delivered:0,unknown:0,external:0,otherDeviation:0,extra:0});
+  const d=days.get(key),z=zoneKey(a.zone),l=logs.get(a.id),status=normalise(l?.status);
+  d.planned++;if(["near","far","stone"].includes(z))d[z]++;
+  if(!["completed","changed","skipped"].includes(status)){d.unknown++;continue;}
+  if(status!=="skipped")d.delivered++;
+  const matched=status==="completed"&&(!l.actualCustomerId||l.actualCustomerId===a.customerId)&&(!l.actualMaterialId||l.actualMaterialId===a.materialId);
+  if(matched)d.matched++;
+  else if(/^(Customer cancelled|Customer not ready)( — |$)/.test(l.remark||""))d.external++;
+  else d.otherDeviation++;
+ }
+ for(const l of state.extraTripLogs||[]){const d=days.get(JSON.stringify([l.truckId,l.date]));if(d&&number(l.loads)>0)d.extra+=number(l.loads);}
+ for(const d of days.values()){
+  const key=JSON.stringify([d.truckId,d.near,d.far,d.stone,d.planned]);
+  if(!groups.has(key))groups.set(key,{truckId:d.truckId,near:d.near,far:d.far,stone:d.stone,planned:d.planned,days:0,fullyMatched:0,fullyDelivered:0,incompleteRecords:0,externalDays:0,otherDeviationDays:0,extraLoads:0,eligibleDays:0,eligibleSuccess:0});
+  const g=groups.get(key);g.days++;g.extraLoads+=d.extra;
+  if(d.unknown)g.incompleteRecords++;
+  if(d.external)g.externalDays++;
+  if(d.otherDeviation)g.otherDeviationDays++;
+  if(!d.unknown&&d.matched===d.planned)g.fullyMatched++;
+  if(!d.unknown&&d.delivered===d.planned)g.fullyDelivered++;
+  if(!d.unknown&&!d.external){g.eligibleDays++;if(d.matched===d.planned)g.eligibleSuccess++;}
+ }
+ return [...groups.values()].map(g=>({...g,observedMatchRate:g.eligibleDays?g.eligibleSuccess/g.eligibleDays:null}));
+}
